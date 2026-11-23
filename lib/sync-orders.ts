@@ -4,20 +4,21 @@ import { createAdminSupabase } from "@/lib/supabase/admin";
 import { createRazorpay } from "@/lib/razorpay";
 import { sendOrderEmail } from "@/lib/order-email";
 
-export async function syncPendingRazorpayOrders(): Promise<{ synced: number; orders: string[]; details?: any[] }> {
+export async function syncPendingRazorpayOrders(): Promise<{ synced: number; orders: string[]; details?: Record<string, unknown>[] }> {
   const syncedOrderNumbers: string[] = [];
-  const details: any[] = [];
+  const details: Record<string, unknown>[] = [];
 
   try {
     const supabase = createAdminSupabase();
     const { client } = createRazorpay();
 
     // 1. Fetch recent orders from Razorpay directly (Bulletproof Source of Truth)
-    let rzpOrdersRes: any = null;
+    let rzpOrdersRes: { items?: Array<Record<string, unknown>> } | null = null;
     try {
-      rzpOrdersRes = await client.orders.all({ count: 25 });
-    } catch (e: any) {
-      details.push({ action: "rzp_orders_all_error", error: e?.message || String(e) });
+      rzpOrdersRes = await client.orders.all({ count: 25 }) as unknown as { items?: Array<Record<string, unknown>> };
+    } catch (e: unknown) {
+      const errMessage = e instanceof Error ? e.message : String(e);
+      details.push({ action: "rzp_orders_all_error", error: errMessage });
       return { synced: 0, orders: [], details };
     }
 
@@ -25,32 +26,37 @@ export async function syncPendingRazorpayOrders(): Promise<{ synced: number; ord
     details.push({ rzpOrdersTotal: rzpOrders.length });
 
     for (const rzpOrder of rzpOrders) {
-      if (rzpOrder.status !== "paid" && (!rzpOrder.amount_paid || rzpOrder.amount_paid <= 0)) {
+      const status = rzpOrder.status as string;
+      const amountPaid = Number(rzpOrder.amount_paid || 0);
+      if (status !== "paid" && (!amountPaid || amountPaid <= 0)) {
         continue;
       }
 
-      const receipt: string = rzpOrder.receipt || "";
-      const localId: string | undefined = rzpOrder.notes?.local_order_id;
-      const rzpOrderId: string = rzpOrder.id;
+      const receipt = String(rzpOrder.receipt || "");
+      const notes = (rzpOrder.notes as Record<string, unknown>) || {};
+      const localId = notes?.local_order_id as string | undefined;
+      const rzpOrderId = String(rzpOrder.id || "");
 
       // 2. Fetch payment details for this order using official SDK method
-      const paymentsRes: any = await (client.orders as any).fetchPayments(rzpOrderId).catch((pe: any) => {
-        details.push({ action: "fetch_payments_error", orderId: rzpOrderId, error: pe?.message });
+      const clientOrders = client.orders as unknown as { fetchPayments: (id: string) => Promise<{ items?: Array<Record<string, unknown>> }> };
+      const paymentsRes = await clientOrders.fetchPayments(rzpOrderId).catch((pe: unknown) => {
+        const peErr = pe instanceof Error ? pe.message : String(pe);
+        details.push({ action: "fetch_payments_error", orderId: rzpOrderId, error: peErr });
         return null;
       });
       const payments = paymentsRes?.items || [];
-      const captured = payments.find((p: any) => p.status === "captured") || payments[0];
-      const paymentId = captured?.id || `pay_sync_${rzpOrderId}`;
+      const captured = payments.find((p) => p.status === "captured") || payments[0];
+      const paymentId = (captured?.id as string) || `pay_sync_${rzpOrderId}`;
 
       // 3. Reliable DB lookup: Exact primary key or unique attribute
-      let dbOrder: any = null;
+      let dbOrder: { id: string; order_number: string; status: string } | null = null;
       if (localId) {
         const { data, error: qErr1 } = await supabase
           .from("orders")
           .select("id, order_number, status, payment_status, total_paise, customer_name, email, phone")
           .eq("id", localId)
           .maybeSingle();
-        if (data) dbOrder = data;
+        if (data) dbOrder = data as unknown as { id: string; order_number: string; status: string };
         if (qErr1) details.push({ action: "qErr1", error: qErr1.message, localId });
       }
 
@@ -60,7 +66,7 @@ export async function syncPendingRazorpayOrders(): Promise<{ synced: number; ord
           .select("id, order_number, status, payment_status, total_paise, customer_name, email, phone")
           .eq("razorpay_order_id", rzpOrderId)
           .maybeSingle();
-        if (data) dbOrder = data;
+        if (data) dbOrder = data as unknown as { id: string; order_number: string; status: string };
         if (qErr2) details.push({ action: "qErr2", error: qErr2.message, rzpOrderId });
       }
 
@@ -70,7 +76,7 @@ export async function syncPendingRazorpayOrders(): Promise<{ synced: number; ord
           .select("id, order_number, status, payment_status, total_paise, customer_name, email, phone")
           .eq("order_number", receipt)
           .maybeSingle();
-        if (data) dbOrder = data;
+        if (data) dbOrder = data as unknown as { id: string; order_number: string; status: string };
         if (qErr3) details.push({ action: "qErr3", error: qErr3.message, receipt });
       }
 
@@ -110,9 +116,13 @@ export async function syncPendingRazorpayOrders(): Promise<{ synced: number; ord
       } else {
         // Order row missing in DB - insert it from Razorpay order and captured payment
         const newOrderId = localId || randomUUID();
-        const customerName = captured?.notes?.name || (captured?.email ? captured.email.split("@")[0] : "Priyanshi");
-        const customerEmail = captured?.email || "customer@flovexa.in";
-        const customerPhone = captured?.contact || "+919106302990";
+        const capturedNotes = (captured?.notes as Record<string, string>) || {};
+        const capturedEmail = typeof captured?.email === "string" ? captured.email : "";
+        const customerName = capturedNotes?.name || (capturedEmail ? capturedEmail.split("@")[0] : "Patron");
+        const customerEmail = capturedEmail || "customer@flovexa.in";
+        const customerPhone = typeof captured?.contact === "string" ? captured.contact : "+919662765757";
+        const orderAmount = Number(rzpOrder.amount) || 39900;
+        const rzpCreatedAt = typeof rzpOrder.created_at === "number" ? rzpOrder.created_at : Math.floor(Date.now() / 1000);
 
         const { error: insertErr } = await supabase.from("orders").insert({
           id: newOrderId,
@@ -127,10 +137,10 @@ export async function syncPendingRazorpayOrders(): Promise<{ synced: number; ord
             pincode: "395006",
             country: "India",
           },
-          total_paise: rzpOrder.amount || 39900,
-          subtotal_paise: rzpOrder.amount || 39900,
+          total_paise: orderAmount,
+          subtotal_paise: orderAmount,
           shipping_paise: 0,
-          tax_paise: Math.round(((rzpOrder.amount || 39900) * 1800) / 11800),
+          tax_paise: Math.round((orderAmount * 1800) / 11800),
           tax_included: true,
           status: "paid",
           payment_status: "captured",
@@ -138,7 +148,7 @@ export async function syncPendingRazorpayOrders(): Promise<{ synced: number; ord
           razorpay_payment_id: paymentId,
           tracking_carrier: "Mahavir Express",
           payment_signature_verified_at: new Date().toISOString(),
-          created_at: new Date(rzpOrder.created_at * 1000).toISOString(),
+          created_at: new Date(rzpCreatedAt * 1000).toISOString(),
         });
 
         if (!insertErr) {
@@ -146,9 +156,9 @@ export async function syncPendingRazorpayOrders(): Promise<{ synced: number; ord
             order_id: newOrderId,
             product_name: "Flovexa Luxury Perfume",
             size: "50 ml",
-            unit_price_paise: rzpOrder.amount || 39900,
+            unit_price_paise: orderAmount,
             quantity: 1,
-            line_total_paise: rzpOrder.amount || 39900,
+            line_total_paise: orderAmount,
           });
 
           syncedOrderNumbers.push(receipt || newOrderId);
@@ -158,9 +168,10 @@ export async function syncPendingRazorpayOrders(): Promise<{ synced: number; ord
         }
       }
     }
-  } catch (err: any) {
-    console.error("[syncPendingRazorpayOrders] General error:", err);
-    details.push({ action: "fatal_error", error: err?.message || String(err) });
+  } catch (err: unknown) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    console.error("[syncPendingRazorpayOrders] General error:", errorMsg);
+    details.push({ action: "fatal_error", error: errorMsg });
   }
 
   return { synced: syncedOrderNumbers.length, orders: syncedOrderNumbers, details };

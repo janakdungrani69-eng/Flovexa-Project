@@ -36,7 +36,7 @@ async function fetchProductsFromDatabase(): Promise<Product[]> {
     .order("created_at", { ascending: false });
 
   if (error) {
-    console.error("Product catalogue query failed", error.message);
+    console.warn("[catalog] Database catalogue query notice:", error.message);
     return [];
   }
   return (data ?? []).map((product) => {

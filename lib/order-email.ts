@@ -25,9 +25,9 @@ export async function sendOrderEmail(orderId: string, eventType: NotificationTyp
       const sku = generateDefaultSku(item.product_name, item.size, idx);
       return `<tr><td style="padding:12px 0;border-bottom:1px solid #e8e0d3">${escapeHtml(item.product_name)} <span style="color:#81796e">· ${escapeHtml(item.size)} × ${item.quantity} · SKU: ${escapeHtml(sku)}</span></td><td style="padding:12px 0;border-bottom:1px solid #e8e0d3;text-align:right">₹${(item.line_total_paise / 100).toLocaleString("en-IN")}</td></tr>`;
     }).join("");
-    const shippingAddr = (order.shipping_address as any) || {};
-    const discountPaise = shippingAddr.discount_paise || 0;
-    const couponCode = shippingAddr.coupon_code || null;
+    const shippingAddr = (order.shipping_address as Record<string, unknown>) || {};
+    const discountPaise = typeof shippingAddr.discount_paise === "number" ? shippingAddr.discount_paise : 0;
+    const couponCode = typeof shippingAddr.coupon_code === "string" ? shippingAddr.coupon_code : null;
     const discountRow = discountPaise > 0 ? `<tr><td style="padding:12px 0;color:#53634b">Discount${couponCode ? ` · ${escapeHtml(couponCode)}` : ""}</td><td style="padding:12px 0;text-align:right;color:#53634b">−₹${(discountPaise / 100).toLocaleString("en-IN")}</td></tr>` : "";
     const carrierName = order.tracking_carrier || "Mahavir Express";
     const info = eventType === "shipment_update"

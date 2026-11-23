@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ExternalLink, ShieldCheck, Store, UserCheck } from "lucide-react";
+import { ExternalLink, ShieldCheck, Store } from "lucide-react";
 import AdminDashboard, { type AdminOrder, type AdminProduct, type AdminReturnRequest } from "@/components/admin-dashboard";
 import type { AdminCustomer, CustomerProductPurchase, CustomerOrderRecord, CustomerAddressRecord, AbandonedCartRecord } from "@/components/admin-customers";
 import type { AdminReportOrder } from "@/components/admin-reports";
@@ -320,6 +320,7 @@ export default async function AdminPage() {
 
     // Builder function for buyer purchase stats
     function buildBuyerStats(buyerOrders: RawOrderWithItems[]) {
+      const nowMs = Date.now();
       let spent = 0;
       const prodMap = new Map<string, CustomerProductPurchase>();
       const addressMap = new Map<string, CustomerAddressRecord>();
@@ -382,7 +383,7 @@ export default async function AdminPage() {
       const latestOrder = buyerOrders?.[0];
       const last_order_at = latestOrder ? latestOrder.created_at : null;
       const days_since_last_order = last_order_at
-        ? Math.max(0, Math.floor((Date.now() - new Date(last_order_at).getTime()) / (1000 * 60 * 60 * 24)))
+        ? Math.max(0, Math.floor((nowMs - new Date(last_order_at).getTime()) / (1000 * 60 * 60 * 24)))
         : null;
 
       const order_count = (buyerOrders ?? []).length;

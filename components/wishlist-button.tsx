@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Heart } from "lucide-react";
 
@@ -25,7 +24,7 @@ export default function WishlistButton({
       if (stored) {
         const list: string[] = JSON.parse(stored);
         if (Array.isArray(list) && list.includes(productId)) {
-          setSaved(true);
+          queueMicrotask(() => setSaved(true));
         }
       }
     } catch {}

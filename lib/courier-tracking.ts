@@ -11,8 +11,7 @@ export const MAHAVIR_TRACKING_PORTAL = "https://shreemahavircourier.com/";
 export function buildTrackingUrl(carrier: string = DEFAULT_COURIER, trackingNumber?: string | null): string {
   const normCarrier = (carrier || "").toLowerCase();
   if (normCarrier.includes("mahavir") || normCarrier.includes("shree")) {
-    // Official Shree Mahavir Courier tracking portal
-    return MAHAVIR_TRACKING_PORTAL;
+    return trackingNumber ? `${MAHAVIR_TRACKING_PORTAL}?cn=${encodeURIComponent(trackingNumber)}` : MAHAVIR_TRACKING_PORTAL;
   }
   return MAHAVIR_TRACKING_PORTAL;
 }

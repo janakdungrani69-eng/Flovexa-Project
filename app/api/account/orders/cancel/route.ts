@@ -69,6 +69,7 @@ export async function POST(request: Request) {
     const nowIso = new Date().toISOString();
     await supabase.from("orders").update({
       status: "cancelled",
+      admin_notes: reason ? `Customer cancellation reason: ${reason}` : "Cancelled by customer.",
       updated_at: nowIso,
     }).eq("id", orderId);
 
@@ -99,10 +100,11 @@ export async function POST(request: Request) {
         : `Order #${order.order_number} has been cancelled successfully. Your payment will be refunded within 3-5 business days.`,
       status: "cancelled",
     });
-  } catch (err: any) {
-    console.error("Order cancellation failure:", err);
+  } catch (err: unknown) {
+    const errorMsg = err instanceof Error ? err.message : "Failed to cancel order.";
+    console.error("Order cancellation failure:", errorMsg);
     return NextResponse.json(
-      { error: err?.message || "Failed to cancel order." },
+      { error: errorMsg },
       { status: 500 }
     );
   }

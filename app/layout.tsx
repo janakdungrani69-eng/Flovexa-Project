@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { siteUrl } from "@/lib/seo";
 import JsonLd from "@/components/json-ld";
+import FloatingWhatsApp from "@/components/floating-whatsapp";
 import "./globals.css";
 import "./checkout.css";
 import "./product-detail.css";
@@ -130,6 +131,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           }}
         />
         {children}
+        <FloatingWhatsApp />
         <SpeedInsights />
       </body>
     </html>

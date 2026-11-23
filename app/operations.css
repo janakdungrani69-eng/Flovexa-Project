@@ -1148,6 +1148,21 @@
   color: #ffffff;
 }
 
+.seller-variant-action-pill.highlight {
+  background: #ad7045;
+  border-color: #925831;
+  color: #ffffff;
+  font-weight: 800;
+  box-shadow: 0 1px 4px rgba(173, 112, 69, 0.25);
+}
+
+.seller-variant-action-pill.highlight:hover {
+  background: #925831;
+  border-color: #784523;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
 .seller-variant-action-pill.muted {
   background: transparent;
   border-color: #ded1be;
@@ -1575,12 +1590,72 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 8px;
   color: #ad7045;
   font-size: 12px;
   font-weight: 600;
   text-align: center;
-  padding: 24px;
+  padding: 30px 20px;
+  min-height: 200px;
+}
+
+.seller-live-clickable-dropzone {
+  cursor: pointer;
+  border: 2px dashed #e2d3be;
+  border-radius: 8px;
+  background: rgba(247, 243, 237, 0.7);
+  transition: all 0.2s ease;
+  width: 90%;
+  margin: 10px auto;
+}
+
+.seller-live-clickable-dropzone:hover {
+  background: #fbf7f2;
+  border-color: #ad7045;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(173, 112, 69, 0.12);
+}
+
+.seller-live-upload-icon {
+  color: #ad7045;
+  transition: transform 0.2s ease;
+}
+
+.seller-live-clickable-dropzone:hover .seller-live-upload-icon {
+  transform: scale(1.1);
+}
+
+.seller-live-img-box {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.seller-live-change-btn {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  background: rgba(35, 31, 25, 0.85);
+  backdrop-filter: blur(4px);
+  color: #ffffff;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.seller-live-change-btn:hover {
+  background: #ad7045;
+  transform: scale(1.04);
 }
 
 .seller-live-discount-ribbon {
@@ -9472,5 +9547,113 @@ html, body {
   font-family: var(--sans), 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
   font-variant-numeric: lining-nums tabular-nums !important;
   font-feature-settings: "lnum" 1, "tnum" 1, "onum" 0 !important;
+}
+
+/* ========================================================
+   FLOATING WHATSAPP LUXURY CONCIERGE
+   ======================================================== */
+.floating-wa-container {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 999;
+}
+
+.floating-wa-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  background: linear-gradient(135deg, #128c7e 0%, #075e54 100%);
+  color: #ffffff !important;
+  text-decoration: none !important;
+  border-radius: 9999px;
+  box-shadow: 0 4px 18px rgba(7, 94, 84, 0.4), 0 2px 6px rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+}
+
+.floating-wa-btn:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 8px 24px rgba(7, 94, 84, 0.55), 0 3px 8px rgba(0, 0, 0, 0.25);
+  background: linear-gradient(135deg, #25d366 0%, #128c7e 100%);
+}
+
+.floating-wa-icon {
+  flex-shrink: 0;
+  fill: #ffffff;
+}
+
+.floating-wa-label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: #ffffff;
+}
+
+.floating-wa-pulse {
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  border: 2px solid #25d366;
+  opacity: 0;
+  animation: wa-pulse 3s infinite;
+  pointer-events: none;
+}
+
+@keyframes wa-pulse {
+  0% { transform: scale(0.95); opacity: 0.8; }
+  50% { transform: scale(1.15); opacity: 0; }
+  100% { transform: scale(1.15); opacity: 0; }
+}
+
+@media (max-width: 640px) {
+  .floating-wa-container {
+    bottom: 80px;
+    right: 16px;
+  }
+  .floating-wa-btn {
+    padding: 12px;
+    border-radius: 50%;
+  }
+  .floating-wa-label {
+    display: none;
+  }
+}
+
+/* ========================================================
+   DIRECT WHATSAPP INSTANT ORDER BUTTON (Product Details)
+   ======================================================== */
+.purchase-whatsapp-direct-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 13px 18px;
+  border-radius: 8px;
+  background: rgba(37, 211, 102, 0.08);
+  border: 1.5px solid #25d366;
+  color: #1a7a40 !important;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none !important;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.purchase-whatsapp-direct-btn:hover {
+  background: #25d366;
+  color: #ffffff !important;
+  border-color: #25d366;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(37, 211, 102, 0.35);
+}
+
+.purchase-whatsapp-direct-btn svg {
+  flex-shrink: 0;
 }
 

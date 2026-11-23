@@ -36,6 +36,7 @@ import {
   ImageIcon,
   FileSpreadsheet,
   Download,
+  Camera,
 } from "lucide-react";
 import ShippingLabelModal, { type ShippingLabelOrder } from "@/components/shipping-label-modal";
 import { generateDefaultSku } from "@/lib/products";
@@ -686,15 +687,82 @@ export default function SellerDashboard({
     void saveProduct();
   }
 
+  async function uploadMainCoverPhoto(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    setBusy(true);
+    setMessage("");
+    setErrorMessage("");
+    try {
+      let file = fileList[0];
+      try {
+        file = await compressImage(file);
+      } catch {}
+
+      // Instant optimistic local preview so seller sees bottle card update immediately
+      const localPreviewUrl = URL.createObjectURL(file);
+      setForm((cur) => ({
+        ...cur,
+        imageUrl: localPreviewUrl,
+        images: cur.images.includes(localPreviewUrl) ? cur.images : [localPreviewUrl, ...cur.images],
+      }));
+
+      const body = new FormData();
+      body.append("images", file);
+      const response = await fetch("/api/seller/products/image", { method: "POST", body });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not upload bottle photo.");
+
+      const newUrl: string =
+        Array.isArray(data.imageUrls) && data.imageUrls[0]
+          ? data.imageUrls[0]
+          : data.imageUrl || "";
+
+      if (newUrl) {
+        setForm((cur) => {
+          const nextImages = cur.images.filter((img) => img !== localPreviewUrl);
+          if (!nextImages.includes(newUrl)) nextImages.unshift(newUrl);
+          return {
+            ...cur,
+            imageUrl: newUrl,
+            images: nextImages,
+          };
+        });
+        setMessage("Main bottle cover photo uploaded successfully!");
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Could not upload bottle photo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function uploadGalleryImages(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
     setBusy(true);
     setMessage("");
     setErrorMessage("");
     try {
-      const body = new FormData();
+      const processedFiles: File[] = [];
+      const localPreviews: string[] = [];
       for (let i = 0; i < fileList.length; i++) {
-        body.append("images", fileList[i]);
+        let f = fileList[i];
+        try {
+          f = await compressImage(f);
+        } catch {}
+        processedFiles.push(f);
+        localPreviews.push(URL.createObjectURL(f));
+      }
+
+      // Instant optimistic local preview in gallery & cover
+      setForm((current) => ({
+        ...current,
+        images: [...current.images, ...localPreviews],
+        imageUrl: current.imageUrl || localPreviews[0],
+      }));
+
+      const body = new FormData();
+      for (const f of processedFiles) {
+        body.append("images", f);
       }
       const response = await fetch("/api/seller/products/image", { method: "POST", body });
       const data = await response.json();
@@ -708,14 +776,15 @@ export default function SellerDashboard({
 
       if (urls.length > 0) {
         setForm((current) => {
-          const nextImages = [...current.images];
+          const cleanImages = current.images.filter((u) => !localPreviews.includes(u));
           urls.forEach((u) => {
-            if (!nextImages.includes(u)) nextImages.push(u);
+            if (!cleanImages.includes(u)) cleanImages.push(u);
           });
+          const nextCover = localPreviews.includes(current.imageUrl) ? urls[0] : (current.imageUrl || urls[0]);
           return {
             ...current,
-            images: nextImages,
-            imageUrl: current.imageUrl || urls[0],
+            images: cleanImages,
+            imageUrl: nextCover,
           };
         });
         setMessage(`${urls.length} photo(s) added to fragrance gallery!`);
@@ -791,7 +860,20 @@ export default function SellerDashboard({
     setMessage("");
     setErrorMessage("");
     try {
-      const file = fileList[0];
+      let file = fileList[0];
+      try {
+        file = await compressImage(file);
+      } catch {}
+
+      // Instant optimistic local preview for this variant and stage
+      const localPreviewUrl = URL.createObjectURL(file);
+      handleUpdateVariant(variantIndex, { imageUrl: localPreviewUrl });
+      setForm((current) => ({
+        ...current,
+        imageUrl: current.imageUrl || localPreviewUrl,
+        images: current.images.includes(localPreviewUrl) ? current.images : [...current.images, localPreviewUrl],
+      }));
+
       const body = new FormData();
       body.append("images", file);
       const response = await fetch("/api/seller/products/image", { method: "POST", body });
@@ -805,13 +887,13 @@ export default function SellerDashboard({
 
       if (newUrl) {
         handleUpdateVariant(variantIndex, { imageUrl: newUrl });
-        // Also register in gallery images so seller can reuse it anywhere
         setForm((current) => {
-          const hasIt = current.images.includes(newUrl);
+          const nextImages = current.images.filter((img) => img !== localPreviewUrl);
+          if (!nextImages.includes(newUrl)) nextImages.push(newUrl);
           return {
             ...current,
-            images: hasIt ? current.images : [...current.images, newUrl],
-            imageUrl: current.imageUrl || newUrl,
+            images: nextImages,
+            imageUrl: current.imageUrl === localPreviewUrl ? newUrl : (current.imageUrl || newUrl),
           };
         });
         setMessage(`Photo for size "${form.variants[variantIndex]?.size || variantIndex + 1}" uploaded successfully!`);
@@ -1412,13 +1494,27 @@ export default function SellerDashboard({
                           <span>Same photo for all sizes OR specific photo per size</span>
                         </div>
                         <div className="seller-variant-photo-actions">
+                          <label className="seller-variant-action-pill highlight" title="Upload main perfume bottle cover photo directly">
+                            <input
+                              type="file"
+                              accept="image/*,.jpg,.jpeg,.png,.webp,.avif,.jfif"
+                              style={{ display: "none" }}
+                              disabled={busy}
+                              onChange={(e) => {
+                                void uploadMainCoverPhoto(e.currentTarget.files);
+                                e.currentTarget.value = "";
+                              }}
+                            />
+                            <UploadCloud size={12} />
+                            <span>+ Upload Main Bottle Photo</span>
+                          </label>
                           <button
                             type="button"
                             className="seller-variant-action-pill"
                             onClick={() => {
                               const mainImg = form.imageUrl || form.images[0] || "";
                               if (!mainImg) {
-                                setErrorMessage("Pehle niche Card 3 me main bottle photo upload karein.");
+                                setErrorMessage("Pehle main bottle photo upload karein.");
                                 return;
                               }
                               setForm((cur) => ({
@@ -1617,7 +1713,7 @@ export default function SellerDashboard({
                                       <label className="seller-var-photo-upload-btn">
                                         <input
                                           type="file"
-                                          accept="image/jpeg,image/png,image/webp"
+                                          accept="image/*,.jpg,.jpeg,.png,.webp,.avif,.jfif"
                                           disabled={uploadingVariantIndex === idx || busy}
                                           onChange={(e) => {
                                             void uploadVariantPhoto(idx, e.currentTarget.files);
@@ -1687,7 +1783,7 @@ export default function SellerDashboard({
                         <input
                           type="file"
                           multiple
-                          accept="image/jpeg,image/png,image/webp"
+                          accept="image/*,.jpg,.jpeg,.png,.webp,.avif,.jfif"
                           disabled={busy}
                           onChange={(e) => {
                             void uploadGalleryImages(e.currentTarget.files);
@@ -1700,7 +1796,7 @@ export default function SellerDashboard({
                           </div>
                           <div className="seller-dropzone-texts">
                             <strong>Click or Drag & Drop Bottle Photos Here</strong>
-                            <span>Supports JPG, PNG, WebP (up to 10 MB each). Multiple photos allowed.</span>
+                            <span>Supports JPG, PNG, WebP, AVIF, JFIF (up to 20 MB each). Multiple photos allowed.</span>
                           </div>
                           <span className="seller-dropzone-action-btn">
                             <Plus size={14} /> Browse Photos from Device
@@ -1823,12 +1919,39 @@ export default function SellerDashboard({
                             {/* Bottle Stage */}
                             <div className="seller-live-stage">
                               {coverPhoto ? (
-                                <Image src={coverPhoto} alt={form.name || "Perfume"} width={400} height={400} unoptimized className="seller-live-img" />
-                              ) : (
-                                <div className="seller-live-empty-stage">
-                                  <Sparkles size={32} />
-                                  <span>Upload a bottle photo to see it live here</span>
+                                <div className="seller-live-img-box">
+                                  <Image src={coverPhoto} alt={form.name || "Perfume"} width={400} height={400} unoptimized className="seller-live-img" />
+                                  <label className="seller-live-change-btn" title="Click to replace or choose another photo">
+                                    <input
+                                      type="file"
+                                      accept="image/*,.jpg,.jpeg,.png,.webp,.avif,.jfif"
+                                      style={{ display: "none" }}
+                                      disabled={busy}
+                                      onChange={(e) => {
+                                        void uploadMainCoverPhoto(e.currentTarget.files);
+                                        e.currentTarget.value = "";
+                                      }}
+                                    />
+                                    <Camera size={11} />
+                                    <span>Change Photo</span>
+                                  </label>
                                 </div>
+                              ) : (
+                                <label className="seller-live-empty-stage seller-live-clickable-dropzone" title="Click here to upload bottle photo">
+                                  <input
+                                    type="file"
+                                    accept="image/*,.jpg,.jpeg,.png,.webp,.avif,.jfif"
+                                    style={{ display: "none" }}
+                                    disabled={busy}
+                                    onChange={(e) => {
+                                      void uploadMainCoverPhoto(e.currentTarget.files);
+                                      e.currentTarget.value = "";
+                                    }}
+                                  />
+                                  <UploadCloud size={30} className="seller-live-upload-icon" />
+                                  <strong>Upload Bottle Photo</strong>
+                                  <span>Click or tap here to pick photo & preview live</span>
+                                </label>
                               )}
                               {discount > 0 && <span className="seller-live-discount-ribbon">{discount}% OFF</span>}
                             </div>

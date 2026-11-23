@@ -72,14 +72,14 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       .limit(25);
 
     if (dbReviews && dbReviews.length > 0) {
-      verifiedReviews = dbReviews.map((r: any) => ({
-        id: r.id,
-        author: r.customer_name || "Verified Customer",
-        rating: r.rating || 5,
-        date: new Date(r.created_at).toLocaleDateString("en-IN", { dateStyle: "medium" }),
-        title: r.title || "Exceptional luxury fragrance",
-        body: r.comment || "",
-        location: r.location || "India",
+      verifiedReviews = dbReviews.map((r: Record<string, unknown>) => ({
+        id: r.id as string | undefined,
+        author: (r.customer_name as string) || "Verified Customer",
+        rating: (r.rating as number) || 5,
+        date: new Date(r.created_at as string).toLocaleDateString("en-IN", { dateStyle: "medium" }),
+        title: (r.title as string) || "Exceptional luxury fragrance",
+        body: (r.comment as string) || "",
+        location: (r.location as string) || "India",
       }));
     }
   } catch {
