@@ -25,15 +25,31 @@ export async function POST(request: Request) {
   const supabase = createAdminSupabase();
   try {
     const { id, ...value } = parsed.data;
-    if (id) {
-      const { data: ownedAddress, error: ownershipError } = await supabase.from("customer_addresses").select("id").eq("id", id).eq("user_id", user.id).maybeSingle();
+    let targetId = id;
+    if (targetId) {
+      const { data: ownedAddress, error: ownershipError } = await supabase.from("customer_addresses").select("id").eq("id", targetId).eq("user_id", user.id).maybeSingle();
       if (ownershipError || !ownedAddress) return NextResponse.json({ error: "Saved address not found." }, { status: 404 });
+    } else {
+      // Check if user already has an address with identical line1 and pincode to avoid duplicate cards
+      const { data: existingMatching } = await supabase
+        .from("customer_addresses")
+        .select("id")
+        .eq("user_id", user.id)
+        .ilike("line1", value.line1.trim())
+        .eq("pincode", value.pincode.trim())
+        .limit(1)
+        .maybeSingle();
+
+      if (existingMatching) {
+        targetId = existingMatching.id;
+      }
     }
+
     const { count, error: countError } = await supabase.from("customer_addresses").select("id", { count: "exact", head: true }).eq("user_id", user.id);
     if (countError) throw countError;
-    const isDefault = value.is_default || (!id && count === 0);
-    const write = id
-      ? supabase.from("customer_addresses").update({ ...value, is_default: isDefault }).eq("id", id).eq("user_id", user.id)
+    const isDefault = value.is_default || (!targetId && count === 0);
+    const write = targetId
+      ? supabase.from("customer_addresses").update({ ...value, is_default: isDefault }).eq("id", targetId).eq("user_id", user.id)
       : supabase.from("customer_addresses").insert({ ...value, is_default: isDefault, user_id: user.id });
     const { data, error } = await write.select("id, label, full_name, phone, line1, line2, city, state, pincode, is_default").single();
     if (error) throw error;

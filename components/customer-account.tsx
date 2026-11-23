@@ -336,19 +336,22 @@ export default function CustomerAccount({ email }: { email: string }) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Could not save this address.");
-      setData((current) =>
-        current
-          ? {
-              ...current,
-              addresses: [
-                result.address,
-                ...current.addresses
-                  .filter((item) => item.id !== result.address.id)
-                  .map((item) => (result.address.is_default ? { ...item, is_default: false } : item)),
-              ],
-            }
-          : current
-      );
+      setData((current) => {
+        if (!current) return current;
+        const normKey = `${(result.address.line1 || "").toLowerCase().replace(/[^a-z0-9]/g, "")}___${(result.address.pincode || "").trim()}`;
+        const filtered = current.addresses.filter((item) => {
+          if (item.id === result.address.id) return false;
+          const k = `${(item.line1 || "").toLowerCase().replace(/[^a-z0-9]/g, "")}___${(item.pincode || "").trim()}`;
+          return k !== normKey;
+        });
+        return {
+          ...current,
+          addresses: [
+            result.address,
+            ...filtered.map((item) => (result.address.is_default ? { ...item, is_default: false } : item)),
+          ],
+        };
+      });
       setAddress(emptyAddress);
       setEditingAddress(false);
       setNotice("Delivery address saved successfully.");

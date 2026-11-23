@@ -104,6 +104,30 @@ export async function GET() {
       current.push(shipment);
       shipmentsByOrder.set(shipment.order_id, current);
     }
+    // Deduplicate addresses so user only has 1 card per distinct delivery destination
+    const rawAddresses = addressResult.data ?? [];
+    const seenAddressKeys = new Set<string>();
+    const deduplicatedAddresses = [];
+    const duplicateAddressIdsToDelete: string[] = [];
+
+    for (const addr of rawAddresses) {
+      const normKey = `${(addr.line1 || "").toLowerCase().replace(/[^a-z0-9]/g, "")}___${(addr.pincode || "").trim()}`;
+      if (!seenAddressKeys.has(normKey)) {
+        seenAddressKeys.add(normKey);
+        deduplicatedAddresses.push(addr);
+      } else {
+        duplicateAddressIdsToDelete.push(addr.id);
+      }
+    }
+
+    if (duplicateAddressIdsToDelete.length > 0) {
+      try {
+        await supabase.from("customer_addresses").delete().in("id", duplicateAddressIdsToDelete);
+      } catch (cleanErr) {
+        console.warn("Duplicate address cleanup notice:", cleanErr);
+      }
+    }
+
     return NextResponse.json({
       email: user.email,
       profile: {
@@ -111,7 +135,7 @@ export async function GET() {
         phone: profile?.phone || user.user_metadata?.phone || "",
         gender: user.user_metadata?.gender ?? "prefer_not_to_say",
       },
-      addresses: addressResult.data ?? [],
+      addresses: deduplicatedAddresses,
       wishlist,
       orders: sanitizedOrders.map((order) => ({ ...order, seller_fulfillments: shipmentsByOrder.get(order.id) ?? [] })),
       returns: returnsResult.data ?? [],

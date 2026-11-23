@@ -16,6 +16,7 @@ import {
   Crown,
   ExternalLink,
   Eye,
+  FileSpreadsheet,
   ImagePlus,
   LayoutDashboard,
   Package,
@@ -45,6 +46,7 @@ import type { AdminCoupon } from "@/components/admin-coupons";
 import type { AdminSeller } from "@/components/admin-sellers";
 import type { StorefrontSettings } from "@/lib/storefront-content";
 import ShippingLabelModal, { type ShippingLabelOrder } from "@/components/shipping-label-modal";
+import ExcelExportModal from "@/components/excel-export-modal";
 
 export type AdminProduct = Product & {
   stock: number;
@@ -182,6 +184,8 @@ export default function AdminDashboard({
   const [busy, setBusy] = useState(false);
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportModalType, setExportModalType] = useState<"orders" | "customers" | "abandoned_carts" | "products">("orders");
 
   // Search & Filter States
   const [productSearch, setProductSearch] = useState("");
@@ -675,6 +679,19 @@ export default function AdminDashboard({
           </div>
 
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="admin-primary"
+              onClick={() => {
+                const targetType = tab === "customers" ? "customers" : tab === "products" ? "products" : "orders";
+                setExportModalType(targetType);
+                setExportModalOpen(true);
+              }}
+              style={{ background: "#15803d", borderColor: "#166534" }}
+              title="Download store records in Excel (.csv)"
+            >
+              <FileSpreadsheet size={15} /> Export to Excel
+            </button>
             <Link href="/seller" className="admin-primary" style={{ background: "#3d3428" }}>
               <Store size={14} /> Seller Central
             </Link>
@@ -1166,6 +1183,19 @@ export default function AdminDashboard({
                   </div>
 
                   <div className="admin-bulk-actions-wrap">
+                    <button
+                      type="button"
+                      className="admin-bulk-btn-quick"
+                      onClick={() => {
+                        setExportModalType("orders");
+                        setExportModalOpen(true);
+                      }}
+                      style={{ background: "#f0fdf4", color: "#166534", borderColor: "#bbf7d0" }}
+                      title="Export orders to Excel sheet"
+                    >
+                      <FileSpreadsheet size={13} />
+                      <span>Export to Excel</span>
+                    </button>
                     {selectedOrderIds.length > 0 ? (
                       <>
                         <button
@@ -1852,6 +1882,13 @@ export default function AdminDashboard({
           onClose={() => setSelectedLabelOrders(null)}
         />
       )}
+
+      {/* EXCEL EXPORT MODAL */}
+      <ExcelExportModal
+        isOpen={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        defaultType={exportModalType}
+      />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import {
   Clock,
   Crown,
   ExternalLink,
+  FileSpreadsheet,
   Flame,
   Mail,
   MapPin,
@@ -25,6 +26,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { downloadCsvFile, formatPhoneForExcel, formatDateForExcel } from "@/lib/excel-export";
 
 export type CustomerProductPurchase = {
   product_id?: string | null;
@@ -178,6 +180,69 @@ export default function AdminCustomers({
         cart.items.some((i) => i.product_name.toLowerCase().includes(q))
     );
   }, [abandonedCarts, search]);
+
+  function handleExportData() {
+    if (filterTab === "abandoned") {
+      const headers = [
+        "Draft ID",
+        "Date Added (IST)",
+        "Shopper Name",
+        "Phone Number",
+        "Email",
+        "Cart Value (INR)",
+        "Perfumes in Bag",
+        "WhatsApp Direct Link",
+      ];
+      const rows = displayedAbandonedCarts.map((c) => [
+        c.order_number,
+        formatDateForExcel(c.created_at),
+        c.customer_name,
+        formatPhoneForExcel(c.phone),
+        c.email,
+        (c.total_paise / 100).toFixed(2),
+        c.items.map((it) => `${it.product_name} (${it.size}) × ${it.quantity}`).join(" | "),
+        c.whatsapp_url || "",
+      ]);
+      downloadCsvFile(`Flovexa_InCart_Leads_${new Date().toISOString().split("T")[0]}.csv`, headers, rows);
+    } else {
+      const headers = [
+        "Customer Name",
+        "Phone Number",
+        "Email",
+        "VIP Tier",
+        "Confirmed Orders",
+        "Bottles Bought",
+        "Lifetime Spend (INR)",
+        "Average Order Value (INR)",
+        "Last Order Date (IST)",
+        "City",
+        "State",
+        "Pincode",
+        "Perfumes Bought",
+      ];
+      const rows = displayedCustomers.map((c: AdminCustomer) => {
+        const addr = c.addresses[0];
+        const totalBottles = c.products_bought.reduce((s: number, p) => s + p.total_quantity, 0);
+        const topScents = c.products_bought.map((p) => `${p.product_name} (${p.size}) × ${p.total_quantity}`).join(" | ");
+        return [
+          c.full_name || "Valued Customer",
+          formatPhoneForExcel(c.phone),
+          c.email,
+          c.tier === "vip" ? "VIP" : c.tier === "repeat" ? "Repeat" : c.tier === "active" ? "1-Time" : "Lead",
+          c.order_count,
+          totalBottles,
+          ((c.spent_paise || 0) / 100).toFixed(2),
+          ((c.aov_paise || 0) / 100).toFixed(2),
+          formatDateForExcel(c.last_order_at),
+          addr?.city || "",
+          addr?.state || "",
+          addr?.pincode ? `\t${addr.pincode}` : "",
+          topScents,
+        ];
+      });
+      downloadCsvFile(`Flovexa_Customers_${new Date().toISOString().split("T")[0]}.csv`, headers, rows);
+    }
+  }
 
   async function saveNote(customer: AdminCustomer) {
     setBusyId(customer.id);
@@ -386,6 +451,28 @@ export default function AdminCustomers({
               <option value="oldest">Sort: Oldest Registered</option>
             </select>
           </div>
+
+          <button
+            type="button"
+            onClick={handleExportData}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "7px 12px",
+              background: "#f0fdf4",
+              color: "#166534",
+              border: "1px solid #bbf7d0",
+              borderRadius: 6,
+              fontSize: 11,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+            title="Download list into Excel / CSV"
+          >
+            <FileSpreadsheet size={13} />
+            <span>Export {filterTab === "abandoned" ? "In-Cart Leads" : "Customers"}</span>
+          </button>
         </div>
       </div>
 

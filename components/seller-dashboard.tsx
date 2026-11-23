@@ -34,9 +34,12 @@ import {
   Copy,
   RefreshCw,
   ImageIcon,
+  FileSpreadsheet,
+  Download,
 } from "lucide-react";
 import ShippingLabelModal, { type ShippingLabelOrder } from "@/components/shipping-label-modal";
 import { generateDefaultSku } from "@/lib/products";
+import { downloadCsvFile, formatPhoneForExcel, formatDateForExcel } from "@/lib/excel-export";
 
 export type ProductVariantItem = {
   id?: string;
@@ -563,6 +566,61 @@ export default function SellerDashboard({
     } finally {
       setDeletingOrderId(null);
     }
+  }
+
+  function handleExportSellerOrders(ordersToExport?: SellerOrder[]) {
+    const list = ordersToExport || (selectedOrderIds.length > 0 ? filteredOrders.filter((o) => selectedOrderIds.includes(o.id)) : filteredOrders);
+    if (!list.length) {
+      alert("Export karne ke liye koi order nahi hai.");
+      return;
+    }
+
+    const headers = [
+      "Order ID",
+      "Order Date & Time (IST)",
+      "Customer Name",
+      "Customer Phone",
+      "Delivery Address",
+      "City",
+      "State",
+      "Pincode",
+      "Items Bought",
+      "Total Bottles",
+      "Order Amount (INR)",
+      "Order Status",
+      "Courier Partner",
+      "Tracking Number (AWB)",
+      "Tracking URL",
+    ];
+
+    const rows = list.map((ord) => {
+      const addr = (ord.shipping_address as any) || {};
+      const fullAddr = [addr.line1, addr.line2].filter(Boolean).join(", ");
+      const itemsDesc = ord.order_items.map((it) => `${it.product_name} (${it.size}) × ${it.quantity}`).join(" | ");
+      const totalBottles = ord.order_items.reduce((s, it) => s + (it.quantity || 1), 0);
+      const totalAmount = (ord.order_items.reduce((s, it) => s + it.line_total_paise, 0) / 100).toFixed(2);
+
+      return [
+        ord.order_number || ord.id,
+        formatDateForExcel(ord.created_at),
+        ord.customer_name || "Valued Customer",
+        formatPhoneForExcel(ord.phone),
+        fullAddr,
+        addr.city || "",
+        addr.state || "",
+        addr.pincode ? `\t${addr.pincode}` : "",
+        itemsDesc,
+        totalBottles,
+        totalAmount,
+        ord.status,
+        ord.fulfillment.tracking_carrier || "Mahavir Express",
+        ord.fulfillment.tracking_number ? `\t${ord.fulfillment.tracking_number}` : "",
+        ord.fulfillment.tracking_url || "",
+      ];
+    });
+
+    const filename = `Flovexa_Seller_Orders_${new Date().toISOString().split("T")[0]}.csv`;
+    downloadCsvFile(filename, headers, rows);
   }
 
   function handleAddVariant(presetSize?: string) {
@@ -2467,6 +2525,16 @@ export default function SellerDashboard({
                     </div>
 
                     <div className="seller-bulk-actions-wrap">
+                      <button
+                        type="button"
+                        className="seller-bulk-btn-quick"
+                        onClick={() => handleExportSellerOrders()}
+                        style={{ background: "#f0fdf4", color: "#166534", borderColor: "#bbf7d0" }}
+                        title="Download orders directly in Excel / CSV"
+                      >
+                        <FileSpreadsheet size={13} />
+                        <span>Export {selectedOrderIds.length > 0 ? `Selected (${selectedOrderIds.length})` : "All"} to Excel</span>
+                      </button>
                       {selectedOrderIds.length > 0 ? (
                         <>
                           <button
