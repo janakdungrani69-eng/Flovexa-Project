@@ -1,7 +1,28 @@
+import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveSeller } from "@/lib/supabase/seller-user";
+import { getStoreRole } from "@/lib/supabase/roles";
 import { extractProductVariants, attachVariantsToDescription, generateDefaultSku, type ProductVariant } from "@/lib/products";
+
+function isMasterSellerAccount(user: { email?: string | null }, role: string) {
+  const email = user.email?.trim().toLowerCase() || "";
+  return (
+    role === "admin" ||
+    email === "janakdungrani69@gmail.com" ||
+    email === "flovexaenterprises@gmail.com" ||
+    email === "businessflovax@gmail.com"
+  );
+}
+
+function revalidateProductCatalogueCache(slug?: string) {
+  try {
+    revalidateTag("products", "max");
+    revalidatePath("/", "page");
+    revalidatePath("/store", "page");
+    if (slug) revalidatePath(`/products/${slug}`, "page");
+  } catch {}
+}
 
 const variantItemSchema = z.object({
   id: z.string().optional(),
@@ -167,7 +188,10 @@ export async function GET() {
   try {
     const seller = await getActiveSeller();
     if (!seller) return NextResponse.json({ error: "Active seller access is required." }, { status: 403 });
-    const { data, error } = await seller.supabase.from("products").select("*").eq("seller_id", seller.user.id).order("created_at", { ascending: false });
+    const role = getStoreRole(seller.user);
+    const isMaster = isMasterSellerAccount(seller.user, role);
+    const query = seller.supabase.from("products").select("*");
+    const { data, error } = await (isMaster ? query : query.eq("seller_id", seller.user.id)).order("created_at", { ascending: false });
     if (error) throw error;
     return NextResponse.json({ products: (data ?? []).map((item) => toClientProduct(item)) });
   } catch (error) {
@@ -218,6 +242,7 @@ export async function POST(request: Request) {
       throw new Error(error.message || "Database insert failed.");
     }
 
+    revalidateProductCatalogueCache(String(data?.slug || ""));
     return NextResponse.json({ product: toClientProduct(data) }, { status: 201 });
   } catch (error) {
     const rawMessage = error instanceof Error ? error.message : "Could not add this perfume.";
@@ -241,49 +266,58 @@ export async function PATCH(request: Request) {
     if (!seller) return NextResponse.json({ error: "Active seller access is required." }, { status: 403 });
     const raw = await request.json().catch(() => null);
 
+    const role = getStoreRole(seller.user);
+    const isMaster = isMasterSellerAccount(seller.user, role);
+
     // 1. Quick stock update
     const quickStock = quickStockSchema.safeParse(raw);
     if (quickStock.success) {
-      let { data, error } = await seller.supabase.from("products").update({
+      const baseUpdate = seller.supabase.from("products").update({
         stock: quickStock.data.stock,
         updated_at: new Date().toISOString(),
-      }).eq("id", quickStock.data.id).eq("seller_id", seller.user.id).select("*").maybeSingle();
+      }).eq("id", quickStock.data.id);
+      let { data, error } = await (isMaster ? baseUpdate : baseUpdate.eq("seller_id", seller.user.id)).select("*").maybeSingle();
 
       if (error && (error.code === "PGRST205" || error.message?.includes("schema cache"))) {
         await new Promise((resolve) => setTimeout(resolve, 500));
-        const retry = await seller.supabase.from("products").update({
+        const retryBase = seller.supabase.from("products").update({
           stock: quickStock.data.stock,
           updated_at: new Date().toISOString(),
-        }).eq("id", quickStock.data.id).eq("seller_id", seller.user.id).select("*").maybeSingle();
+        }).eq("id", quickStock.data.id);
+        const retry = await (isMaster ? retryBase : retryBase.eq("seller_id", seller.user.id)).select("*").maybeSingle();
         data = retry.data;
         error = retry.error;
       }
 
       if (error) throw error;
       if (!data) return NextResponse.json({ error: "Product not found." }, { status: 404 });
+      revalidateProductCatalogueCache(String(data?.slug || ""));
       return NextResponse.json({ product: toClientProduct(data) });
     }
 
     // 2. Quick visibility toggle
     const quickActive = quickActiveSchema.safeParse(raw);
     if (quickActive.success) {
-      let { data, error } = await seller.supabase.from("products").update({
+      const baseUpdate = seller.supabase.from("products").update({
         active: quickActive.data.active,
         updated_at: new Date().toISOString(),
-      }).eq("id", quickActive.data.id).eq("seller_id", seller.user.id).select("*").maybeSingle();
+      }).eq("id", quickActive.data.id);
+      let { data, error } = await (isMaster ? baseUpdate : baseUpdate.eq("seller_id", seller.user.id)).select("*").maybeSingle();
 
       if (error && (error.code === "PGRST205" || error.message?.includes("schema cache"))) {
         await new Promise((resolve) => setTimeout(resolve, 500));
-        const retry = await seller.supabase.from("products").update({
+        const retryBase = seller.supabase.from("products").update({
           active: quickActive.data.active,
           updated_at: new Date().toISOString(),
-        }).eq("id", quickActive.data.id).eq("seller_id", seller.user.id).select("*").maybeSingle();
+        }).eq("id", quickActive.data.id);
+        const retry = await (isMaster ? retryBase : retryBase.eq("seller_id", seller.user.id)).select("*").maybeSingle();
         data = retry.data;
         error = retry.error;
       }
 
       if (error) throw error;
       if (!data) return NextResponse.json({ error: "Product not found." }, { status: 404 });
+      revalidateProductCatalogueCache(String(data?.slug || ""));
       return NextResponse.json({ product: toClientProduct(data) });
     }
 
@@ -295,23 +329,26 @@ export async function PATCH(request: Request) {
     }
     const { id, ...value } = parsed.data;
 
-    let { data, error } = await seller.supabase.from("products").update({
+    const fullBase = seller.supabase.from("products").update({
       ...validationMessage(value),
       updated_at: new Date().toISOString(),
-    }).eq("id", id).eq("seller_id", seller.user.id).select("*").maybeSingle();
+    }).eq("id", id);
+    let { data, error } = await (isMaster ? fullBase : fullBase.eq("seller_id", seller.user.id)).select("*").maybeSingle();
 
     if (error && (error.code === "PGRST205" || error.message?.includes("schema cache"))) {
       await new Promise((resolve) => setTimeout(resolve, 500));
-      const retry = await seller.supabase.from("products").update({
+      const retryFull = seller.supabase.from("products").update({
         ...validationMessage(value),
         updated_at: new Date().toISOString(),
-      }).eq("id", id).eq("seller_id", seller.user.id).select("*").maybeSingle();
+      }).eq("id", id);
+      const retry = await (isMaster ? retryFull : retryFull.eq("seller_id", seller.user.id)).select("*").maybeSingle();
       data = retry.data;
       error = retry.error;
     }
 
     if (error) throw error;
     if (!data) return NextResponse.json({ error: "That perfume is not in your catalogue." }, { status: 404 });
+    revalidateProductCatalogueCache(String(data?.slug || ""));
     return NextResponse.json({ product: toClientProduct(data) });
   } catch (error) {
     const rawMessage = error instanceof Error ? error.message : "Could not update this perfume.";
@@ -335,9 +372,13 @@ export async function DELETE(request: Request) {
     const id = typeof raw?.id === "string" ? raw.id : null;
     if (!id) return NextResponse.json({ error: "Product ID is required." }, { status: 400 });
 
-    const { error } = await seller.supabase.from("products").delete().eq("id", id).eq("seller_id", seller.user.id);
+    const role = getStoreRole(seller.user);
+    const isMaster = isMasterSellerAccount(seller.user, role);
+    const delQuery = seller.supabase.from("products").delete().eq("id", id);
+    const { error } = await (isMaster ? delQuery : delQuery.eq("seller_id", seller.user.id));
     if (error) throw error;
 
+    revalidateProductCatalogueCache();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Seller product delete failed:", error);

@@ -285,6 +285,7 @@ export default function SellerDashboard({
   const [activeVariantTab, setActiveVariantTab] = useState<number>(0);
   const [previewVariantIndex, setPreviewVariantIndex] = useState<number>(0);
   const [busy, setBusy] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingVariantIndex, setUploadingVariantIndex] = useState<number | null>(null);
   const [variantUploadErrors, setVariantUploadErrors] = useState<Record<number, string>>({});
   const [variantUrlInputs, setVariantUrlInputs] = useState<Record<number, boolean>>({});
@@ -714,21 +715,35 @@ export default function SellerDashboard({
   async function uploadMainCoverPhoto(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
     setBusy(true);
+    setUploadingCover(true);
     setMessage("");
     setErrorMessage("");
+    const previousCover =
+      form.variants[previewVariantIndex]?.imageUrl || form.imageUrl || form.images[0] || "";
+    let localPreviewUrl = "";
     try {
       let file = fileList[0];
       try {
         file = await compressImage(file);
       } catch {}
 
-      // Instant optimistic local preview so seller sees bottle card update immediately
-      const localPreviewUrl = URL.createObjectURL(file);
-      setForm((cur) => ({
-        ...cur,
-        imageUrl: localPreviewUrl,
-        images: cur.images.includes(localPreviewUrl) ? cur.images : [localPreviewUrl, ...cur.images],
-      }));
+      // Instant optimistic local preview across cover, gallery, and active variant
+      localPreviewUrl = URL.createObjectURL(file);
+      setForm((cur) => {
+        const restImages = cur.images.filter(
+          (img) => img !== localPreviewUrl && img !== previousCover
+        );
+        return {
+          ...cur,
+          imageUrl: localPreviewUrl,
+          images: [localPreviewUrl, ...restImages],
+          variants: cur.variants.map((v, idx) =>
+            idx === previewVariantIndex || !v.imageUrl || v.imageUrl === previousCover
+              ? { ...v, imageUrl: localPreviewUrl }
+              : v
+          ),
+        };
+      });
 
       const body = new FormData();
       body.append("images", file);
@@ -743,19 +758,55 @@ export default function SellerDashboard({
 
       if (newUrl) {
         setForm((cur) => {
-          const nextImages = cur.images.filter((img) => img !== localPreviewUrl);
-          if (!nextImages.includes(newUrl)) nextImages.unshift(newUrl);
+          const restImages = cur.images.filter(
+            (img) => img !== localPreviewUrl && img !== previousCover && img !== newUrl
+          );
           return {
             ...cur,
             imageUrl: newUrl,
-            images: nextImages,
+            images: [newUrl, ...restImages],
+            variants: cur.variants.map((v, idx) =>
+              idx === previewVariantIndex ||
+              !v.imageUrl ||
+              v.imageUrl === previousCover ||
+              v.imageUrl === localPreviewUrl
+                ? { ...v, imageUrl: newUrl }
+                : v
+            ),
           };
         });
-        setMessage("Main bottle cover photo uploaded successfully!");
+        setMessage(
+          editingId
+            ? "New bottle photo uploaded! Click 'Save Changes' to update it on the store."
+            : "Main bottle cover photo uploaded successfully!"
+        );
       }
     } catch (err) {
+      if (localPreviewUrl) {
+        setForm((cur) => {
+          const cleaned = cur.images.filter((img) => img !== localPreviewUrl);
+          const restoredImages =
+            previousCover && !cleaned.includes(previousCover)
+              ? [previousCover, ...cleaned]
+              : cleaned;
+          return {
+            ...cur,
+            imageUrl: previousCover,
+            images: restoredImages,
+            variants: cur.variants.map((v) =>
+              v.imageUrl === localPreviewUrl ? { ...v, imageUrl: previousCover } : v
+            ),
+          };
+        });
+      }
       setErrorMessage(err instanceof Error ? err.message : "Could not upload bottle photo.");
     } finally {
+      if (localPreviewUrl) {
+        try {
+          URL.revokeObjectURL(localPreviewUrl);
+        } catch {}
+      }
+      setUploadingCover(false);
       setBusy(false);
     }
   }
@@ -1014,12 +1065,15 @@ export default function SellerDashboard({
         }
       }
 
+      const safeCover = form.imageUrl.trim().startsWith("blob:") ? "" : form.imageUrl.trim();
+      const safeGallery = form.images.filter((u) => Boolean(u) && !u.startsWith("blob:"));
       const variantPhotos = form.variants
         .map((v) => v.imageUrl?.trim())
-        .filter((url): url is string => Boolean(url));
-      const combinedImages = Array.from(new Set([...variantPhotos, ...form.images.filter(Boolean)]));
-      const primaryImage = form.imageUrl.trim() || form.images[0] || variantPhotos[0] || undefined;
-      const finalImages = combinedImages.length > 0 ? combinedImages : primaryImage ? [primaryImage] : [];
+        .filter((url): url is string => Boolean(url && !url.startsWith("blob:")));
+      const primaryImage = safeCover || safeGallery[0] || variantPhotos[0] || undefined;
+      const finalImages = Array.from(
+        new Set([primaryImage, ...safeGallery, ...variantPhotos].filter((u): u is string => Boolean(u)))
+      );
 
       const primaryVar = form.variants[0];
       const primaryPrice = Number(primaryVar.price);
@@ -1036,15 +1090,19 @@ export default function SellerDashboard({
         imageUrl: primaryImage,
         images: finalImages,
         slug: slugify(form.slug || form.name) || `perfume-${Date.now()}`,
-        variants: form.variants.map((v, i) => ({
-          id: v.id,
-          sku: v.sku?.trim().toUpperCase() || generateDefaultSku(form.name, v.size, i),
-          size: v.size.trim(),
-          price: Number(v.price),
-          compareAtPrice: v.compareAtPrice ? Number(v.compareAtPrice) : null,
-          stock: Number(v.stock) || 0,
-          imageUrl: v.imageUrl.trim() || primaryImage || null,
-        })),
+        variants: form.variants.map((v, i) => {
+          const vImg = v.imageUrl?.trim();
+          const resolvedVImg = vImg && !vImg.startsWith("blob:") ? vImg : primaryImage || null;
+          return {
+            id: v.id,
+            sku: v.sku?.trim().toUpperCase() || generateDefaultSku(form.name, v.size, i),
+            size: v.size.trim(),
+            price: Number(v.price),
+            compareAtPrice: v.compareAtPrice ? Number(v.compareAtPrice) : null,
+            stock: Number(v.stock) || 0,
+            imageUrl: resolvedVImg,
+          };
+        }),
       };
       const response = await fetch("/api/seller/products", {
         method: editingId ? "PATCH" : "POST",
@@ -1876,7 +1934,22 @@ export default function SellerDashboard({
                                     <button
                                       type="button"
                                       className="seller-set-cover-btn-v2"
-                                      onClick={() => setForm((c) => ({ ...c, imageUrl: imgUrl }))}
+                                      onClick={() =>
+                                        setForm((c) => {
+                                          const prevCover = c.imageUrl || c.images[0] || "";
+                                          const reordered = [imgUrl, ...c.images.filter((img) => img !== imgUrl)];
+                                          return {
+                                            ...c,
+                                            imageUrl: imgUrl,
+                                            images: reordered,
+                                            variants: c.variants.map((v, i) =>
+                                              i === previewVariantIndex || !v.imageUrl || v.imageUrl === prevCover
+                                                ? { ...v, imageUrl: imgUrl }
+                                                : v
+                                            ),
+                                          };
+                                        })
+                                      }
                                       title="Set as main storefront cover"
                                     >
                                       Set as Cover
@@ -1886,11 +1959,19 @@ export default function SellerDashboard({
                                     type="button"
                                     className="seller-remove-photo-btn-v2"
                                     onClick={() =>
-                                      setForm((c) => ({
-                                        ...c,
-                                        images: c.images.filter((img) => img !== imgUrl),
-                                        imageUrl: c.imageUrl === imgUrl ? c.images.find((img) => img !== imgUrl) || "" : c.imageUrl,
-                                      }))
+                                      setForm((c) => {
+                                        const remaining = c.images.filter((img) => img !== imgUrl);
+                                        const nextCover =
+                                          c.imageUrl === imgUrl ? remaining[0] || "" : c.imageUrl;
+                                        return {
+                                          ...c,
+                                          images: remaining,
+                                          imageUrl: nextCover,
+                                          variants: c.variants.map((v) =>
+                                            v.imageUrl === imgUrl ? { ...v, imageUrl: nextCover } : v
+                                          ),
+                                        };
+                                      })
                                     }
                                     title="Remove photo"
                                   >
@@ -1984,14 +2065,14 @@ export default function SellerDashboard({
                                       type="file"
                                       accept="image/*,.jpg,.jpeg,.png,.webp,.avif,.jfif"
                                       style={{ display: "none" }}
-                                      disabled={busy}
+                                      disabled={busy || uploadingCover}
                                       onChange={(e) => {
                                         void uploadMainCoverPhoto(e.currentTarget.files);
                                         e.currentTarget.value = "";
                                       }}
                                     />
                                     <Camera size={11} />
-                                    <span>Change Photo</span>
+                                    <span>{uploadingCover ? "Uploading…" : "Change Photo"}</span>
                                   </label>
                                 </div>
                               ) : (

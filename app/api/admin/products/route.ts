@@ -1,7 +1,17 @@
+import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { getAdminUser } from "@/lib/supabase/admin-user";
+
+function revalidateAdminProductsCache(slug?: string) {
+  try {
+    revalidateTag("products", "max");
+    revalidatePath("/", "page");
+    revalidatePath("/store", "page");
+    if (slug) revalidatePath(`/products/${slug}`, "page");
+  } catch {}
+}
 
 const productFields = z.object({
   id: z.string().uuid().optional(),
@@ -65,6 +75,7 @@ export async function POST(request: Request) {
       stock: value.stock, featured: value.featured, active: value.active,
     }).select("*").single();
     if (error) throw error;
+    revalidateAdminProductsCache(String(data?.slug || ""));
     return NextResponse.json({ product: toClientProduct(data) }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error && error.message.includes("products_slug_key") ? "That product URL slug is already in use." : "Could not create this fragrance.";
@@ -94,6 +105,7 @@ export async function PATCH(request: Request) {
       stock: value.stock, featured: value.featured, active: value.active, updated_at: new Date().toISOString(),
     }).eq("id", id).select("*").single();
     if (error) throw error;
+    revalidateAdminProductsCache(String(data?.slug || ""));
     return NextResponse.json({ product: toClientProduct(data) });
   } catch (error) {
     const message = error instanceof Error && error.message.includes("products_slug_key") ? "That product URL slug is already in use." : "Could not update this fragrance.";
@@ -115,6 +127,7 @@ export async function DELETE(request: Request) {
     if (result === "not_found") return NextResponse.json({ error: "This perfume no longer exists." }, { status: 404 });
     if (result === "has_orders") return NextResponse.json({ error: "This perfume has order history and cannot be deleted. Hide it from the storefront instead." }, { status: 409 });
     if (result !== "deleted") throw new Error("Unexpected product deletion result.");
+    revalidateAdminProductsCache();
     return NextResponse.json({ deletedId: parsed.data.id });
   } catch (error) {
     console.error("Product deletion failed", error instanceof Error ? error.message : "Unknown error");
