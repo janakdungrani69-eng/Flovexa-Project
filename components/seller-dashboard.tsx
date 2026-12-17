@@ -286,6 +286,7 @@ export default function SellerDashboard({
   const [previewVariantIndex, setPreviewVariantIndex] = useState<number>(0);
   const [busy, setBusy] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverFeedback, setCoverFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [uploadingVariantIndex, setUploadingVariantIndex] = useState<number | null>(null);
   const [variantUploadErrors, setVariantUploadErrors] = useState<Record<number, string>>({});
   const [variantUrlInputs, setVariantUrlInputs] = useState<Record<number, boolean>>({});
@@ -514,6 +515,7 @@ export default function SellerDashboard({
     setActiveFormStep(1);
     setActiveVariantTab(0);
     setPreviewVariantIndex(0);
+    setCoverFeedback(null);
     setFormOpen(true);
     setMessage("");
     setErrorMessage("");
@@ -712,10 +714,57 @@ export default function SellerDashboard({
     void saveProduct();
   }
 
+  function buildProductPayload(targetForm: ProductForm, productId?: string | null) {
+    const safeCover = targetForm.imageUrl.trim().startsWith("blob:") ? "" : targetForm.imageUrl.trim();
+    const safeGallery = targetForm.images.filter((u) => Boolean(u) && !u.startsWith("blob:"));
+    const variantPhotos = targetForm.variants
+      .map((v) => v.imageUrl?.trim())
+      .filter((url): url is string => Boolean(url && !url.startsWith("blob:")));
+    const primaryImage = safeCover || safeGallery[0] || variantPhotos[0] || undefined;
+    const finalImages = Array.from(
+      new Set([primaryImage, ...safeGallery, ...variantPhotos].filter((u): u is string => Boolean(u)))
+    );
+
+    const primaryVar = targetForm.variants[0];
+    const primaryPrice = Number(primaryVar?.price || targetForm.price || 499);
+    const primaryCompareAt = primaryVar?.compareAtPrice
+      ? Number(primaryVar.compareAtPrice)
+      : targetForm.compareAtPrice
+        ? Number(targetForm.compareAtPrice)
+        : null;
+    const totalStock = targetForm.variants.reduce((acc, v) => acc + (Number(v.stock) || 0), 0);
+
+    return {
+      ...(productId ? { id: productId } : {}),
+      ...targetForm,
+      size: primaryVar?.size.trim() || targetForm.size || "50 ml",
+      price: primaryPrice,
+      compareAtPrice: primaryCompareAt,
+      stock: totalStock,
+      imageUrl: primaryImage,
+      images: finalImages,
+      slug: slugify(targetForm.slug || targetForm.name) || `perfume-${Date.now()}`,
+      variants: targetForm.variants.map((v, i) => {
+        const vImg = v.imageUrl?.trim();
+        const resolvedVImg = vImg && !vImg.startsWith("blob:") ? vImg : primaryImage || null;
+        return {
+          id: v.id,
+          sku: v.sku?.trim().toUpperCase() || generateDefaultSku(targetForm.name, v.size, i),
+          size: v.size.trim(),
+          price: Number(v.price),
+          compareAtPrice: v.compareAtPrice ? Number(v.compareAtPrice) : null,
+          stock: Number(v.stock) || 0,
+          imageUrl: resolvedVImg,
+        };
+      }),
+    };
+  }
+
   async function uploadMainCoverPhoto(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
     setBusy(true);
     setUploadingCover(true);
+    setCoverFeedback(null);
     setMessage("");
     setErrorMessage("");
     const previousCover =
@@ -757,29 +806,61 @@ export default function SellerDashboard({
           : data.imageUrl || "";
 
       if (newUrl) {
-        setForm((cur) => {
-          const restImages = cur.images.filter(
-            (img) => img !== localPreviewUrl && img !== previousCover && img !== newUrl
-          );
-          return {
-            ...cur,
-            imageUrl: newUrl,
-            images: [newUrl, ...restImages],
-            variants: cur.variants.map((v, idx) =>
-              idx === previewVariantIndex ||
-              !v.imageUrl ||
-              v.imageUrl === previousCover ||
-              v.imageUrl === localPreviewUrl
-                ? { ...v, imageUrl: newUrl }
-                : v
+        const nextForm: ProductForm = {
+          ...form,
+          imageUrl: newUrl,
+          images: [
+            newUrl,
+            ...form.images.filter(
+              (img) => img !== localPreviewUrl && img !== previousCover && img !== newUrl
             ),
-          };
-        });
-        setMessage(
-          editingId
-            ? "New bottle photo uploaded! Click 'Save Changes' to update it on the store."
-            : "Main bottle cover photo uploaded successfully!"
-        );
+          ],
+          variants: form.variants.map((v, idx) =>
+            idx === previewVariantIndex ||
+            !v.imageUrl ||
+            v.imageUrl === previousCover ||
+            v.imageUrl === localPreviewUrl
+              ? { ...v, imageUrl: newUrl }
+              : v
+          ),
+        };
+        setForm(nextForm);
+
+        // If editing an existing perfume, auto-save the new photo to Supabase immediately
+        if (editingId && nextForm.name.trim().length >= 2 && nextForm.variants.length > 0) {
+          try {
+            const payload = buildProductPayload(nextForm, editingId);
+            const saveRes = await fetch("/api/seller/products", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            const saveData = await saveRes.json();
+            if (saveRes.ok && saveData.product) {
+              const updated = saveData.product as SellerProduct;
+              setProducts((current) =>
+                current.map((item) => (item.id === updated.id ? updated : item))
+              );
+              setCoverFeedback({ type: "success", text: "Photo changed & saved live!" });
+              setMessage(`Photo updated & saved for "${updated.name}"!`);
+            } else {
+              setCoverFeedback({
+                type: "error",
+                text: saveData.error || "Photo uploaded — click Save Changes below to finish.",
+              });
+              setMessage("Photo uploaded! Click 'Save Changes' below to finish.");
+            }
+          } catch {
+            setCoverFeedback({
+              type: "success",
+              text: "Photo uploaded — click Save Changes below to publish.",
+            });
+            setMessage("Photo uploaded! Click 'Save Changes' below to publish.");
+          }
+        } else {
+          setCoverFeedback({ type: "success", text: "Bottle photo ready!" });
+          setMessage("Main bottle cover photo uploaded successfully!");
+        }
       }
     } catch (err) {
       if (localPreviewUrl) {
@@ -799,7 +880,9 @@ export default function SellerDashboard({
           };
         });
       }
-      setErrorMessage(err instanceof Error ? err.message : "Could not upload bottle photo.");
+      const errText = err instanceof Error ? err.message : "Could not upload bottle photo.";
+      setCoverFeedback({ type: "error", text: errText });
+      setErrorMessage(errText);
     } finally {
       if (localPreviewUrl) {
         try {
@@ -1032,6 +1115,7 @@ export default function SellerDashboard({
     setActiveFormStep(1);
     setActiveVariantTab(0);
     setPreviewVariantIndex(0);
+    setCoverFeedback(null);
     setFormOpen(true);
     setMessage("");
     setErrorMessage("");
@@ -1065,45 +1149,7 @@ export default function SellerDashboard({
         }
       }
 
-      const safeCover = form.imageUrl.trim().startsWith("blob:") ? "" : form.imageUrl.trim();
-      const safeGallery = form.images.filter((u) => Boolean(u) && !u.startsWith("blob:"));
-      const variantPhotos = form.variants
-        .map((v) => v.imageUrl?.trim())
-        .filter((url): url is string => Boolean(url && !url.startsWith("blob:")));
-      const primaryImage = safeCover || safeGallery[0] || variantPhotos[0] || undefined;
-      const finalImages = Array.from(
-        new Set([primaryImage, ...safeGallery, ...variantPhotos].filter((u): u is string => Boolean(u)))
-      );
-
-      const primaryVar = form.variants[0];
-      const primaryPrice = Number(primaryVar.price);
-      const primaryCompareAt = primaryVar.compareAtPrice ? Number(primaryVar.compareAtPrice) : null;
-      const totalStock = form.variants.reduce((acc, v) => acc + (Number(v.stock) || 0), 0);
-
-      const payload = {
-        ...(editingId ? { id: editingId } : {}),
-        ...form,
-        size: primaryVar.size.trim(),
-        price: primaryPrice,
-        compareAtPrice: primaryCompareAt,
-        stock: totalStock,
-        imageUrl: primaryImage,
-        images: finalImages,
-        slug: slugify(form.slug || form.name) || `perfume-${Date.now()}`,
-        variants: form.variants.map((v, i) => {
-          const vImg = v.imageUrl?.trim();
-          const resolvedVImg = vImg && !vImg.startsWith("blob:") ? vImg : primaryImage || null;
-          return {
-            id: v.id,
-            sku: v.sku?.trim().toUpperCase() || generateDefaultSku(form.name, v.size, i),
-            size: v.size.trim(),
-            price: Number(v.price),
-            compareAtPrice: v.compareAtPrice ? Number(v.compareAtPrice) : null,
-            stock: Number(v.stock) || 0,
-            imageUrl: resolvedVImg,
-          };
-        }),
-      };
+      const payload = buildProductPayload(form, editingId);
       const response = await fetch("/api/seller/products", {
         method: editingId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -2094,6 +2140,23 @@ export default function SellerDashboard({
                               )}
                               {discount > 0 && <span className="seller-live-discount-ribbon">{discount}% OFF</span>}
                             </div>
+                            {coverFeedback && (
+                              <div
+                                style={{
+                                  margin: "8px 14px 0",
+                                  padding: "7px 10px",
+                                  borderRadius: "4px",
+                                  fontSize: "11px",
+                                  fontWeight: 600,
+                                  background: coverFeedback.type === "success" ? "#eef6ea" : "#fde8e8",
+                                  color: coverFeedback.type === "success" ? "#24662d" : "#8e2a2a",
+                                  border: `1px solid ${coverFeedback.type === "success" ? "#c7e0bf" : "#f5c2c2"}`,
+                                }}
+                              >
+                                {coverFeedback.type === "success" ? "✓ " : "⚠ "}
+                                {coverFeedback.text}
+                              </div>
+                            )}
 
                             {/* Details */}
                             <div className="seller-live-info">
