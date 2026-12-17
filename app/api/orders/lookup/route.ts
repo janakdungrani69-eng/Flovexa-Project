@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { DEFAULT_COURIER, buildTrackingUrl, isSelfDeliveryCarrier } from "@/lib/delivery";
 
 export const runtime = "nodejs";
 const lookupSchema = z.object({
@@ -64,6 +65,8 @@ export async function POST(request: Request) {
       .select("status, tracking_carrier, tracking_number, tracking_url, seller_profiles(store_name)")
       .eq("order_id", order.id);
     if (shipmentError) throw shipmentError;
+    const orderIsSelf = isSelfDeliveryCarrier(order.tracking_carrier);
+    const orderCarrier = order.tracking_carrier || (order.tracking_number ? DEFAULT_COURIER : null);
     return NextResponse.json({ order: {
       orderNumber: order.order_number,
       status: order.status,
@@ -72,17 +75,21 @@ export async function POST(request: Request) {
       discountPaise: (order.shipping_address as any)?.discount_paise ?? 0,
       couponCode: (order.shipping_address as any)?.coupon_code ?? null,
       createdAt: order.created_at,
-      trackingCarrier: order.tracking_carrier || (order.tracking_number ? "Mahavir Express" : null),
-      trackingNumber: order.tracking_number,
-      trackingUrl: order.tracking_url || (order.tracking_number ? "https://shreemahavircourier.com/" : null),
+      trackingCarrier: orderCarrier,
+      trackingNumber: orderIsSelf ? null : order.tracking_number,
+      trackingUrl: orderIsSelf ? null : order.tracking_url || (order.tracking_number ? buildTrackingUrl(orderCarrier || DEFAULT_COURIER, order.tracking_number) : null),
       items: order.order_items,
-      shipments: (shipments ?? []).map((shipment) => ({
-        status: shipment.status,
-        trackingCarrier: shipment.tracking_carrier || (shipment.tracking_number ? "Mahavir Express" : null),
-        trackingNumber: shipment.tracking_number,
-        trackingUrl: shipment.tracking_url || (shipment.tracking_number ? "https://shreemahavircourier.com/" : null),
-        storeName: (shipment.seller_profiles as unknown as { store_name: string } | null)?.store_name ?? "Marketplace seller",
-      })),
+      shipments: (shipments ?? []).map((shipment) => {
+        const shipmentSelf = isSelfDeliveryCarrier(shipment.tracking_carrier);
+        const shipmentCarrier = shipment.tracking_carrier || (shipment.tracking_number ? DEFAULT_COURIER : null);
+        return {
+          status: shipment.status,
+          trackingCarrier: shipmentCarrier,
+          trackingNumber: shipmentSelf ? null : shipment.tracking_number,
+          trackingUrl: shipmentSelf ? null : shipment.tracking_url || (shipment.tracking_number ? buildTrackingUrl(shipmentCarrier || DEFAULT_COURIER, shipment.tracking_number) : null),
+          storeName: (shipment.seller_profiles as unknown as { store_name: string } | null)?.store_name ?? "Marketplace seller",
+        };
+      }),
     } }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Order lookup failed", error instanceof Error ? error.message : "Unknown error");

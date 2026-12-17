@@ -4,6 +4,7 @@ import { getActiveSeller } from "@/lib/supabase/seller-user";
 import { getStoreRole } from "@/lib/supabase/roles";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { sendOrderEmail } from "@/lib/order-email";
+import { DEFAULT_COURIER, SELF_DELIVERY_CARRIER, buildTrackingUrl, isSelfDeliveryCarrier } from "@/lib/delivery";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,14 +12,15 @@ export const revalidate = 0;
 
 const updateSchema = z.object({
   status: z.enum(["processing", "shipped", "delivered"]),
-  trackingCarrier: z.string().trim().max(80).optional().default("Mahavir Express"),
+  deliveryMode: z.enum(["courier", "self"]).optional(),
+  trackingCarrier: z.string().trim().max(80).optional().default(""),
   trackingNumber: z.string().trim().max(120).optional().default(""),
   trackingUrl: z.string().trim().optional().default(""),
 }).strict();
 
 const nextStates: Record<string, string[]> = {
-  paid: ["processing", "shipped"],
-  processing: ["shipped"],
+  paid: ["processing", "shipped", "delivered"],
+  processing: ["shipped", "delivered"],
   shipped: ["delivered"],
   delivered: [],
 };
@@ -84,13 +86,26 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (!unchanged && !nextStates[currentStatus]?.includes(parsed.data.status)) {
       return NextResponse.json({ error: "That fulfillment status change is not allowed." }, { status: 409 });
     }
-    if (parsed.data.status === "shipped" && !parsed.data.trackingNumber) {
-      return NextResponse.json({ error: "Please enter the Consignment / Tracking ID before marking order shipped." }, { status: 400 });
+    const isSelfDelivery =
+      parsed.data.deliveryMode === "self" ||
+      isSelfDeliveryCarrier(parsed.data.trackingCarrier) ||
+      (parsed.data.status === "delivered" &&
+        !parsed.data.trackingNumber &&
+        (!order.tracking_number || isSelfDeliveryCarrier(order.tracking_carrier)));
+
+    if (!isSelfDelivery && parsed.data.status === "shipped" && !parsed.data.trackingNumber) {
+      return NextResponse.json({ error: "Please enter the Consignment / Tracking ID before marking order shipped via courier, or choose Self / Hand Delivery." }, { status: 400 });
     }
 
-    const carrier = parsed.data.trackingCarrier || "Mahavir Express";
-    const trackingNum = parsed.data.trackingNumber || null;
-    const trackingUrl = parsed.data.trackingUrl || (trackingNum ? "https://shreemahavircourier.com/" : null);
+    const carrier = isSelfDelivery
+      ? SELF_DELIVERY_CARRIER
+      : parsed.data.trackingCarrier || order.tracking_carrier || DEFAULT_COURIER;
+    const trackingNum = isSelfDelivery
+      ? null
+      : parsed.data.trackingNumber || order.tracking_number || null;
+    const trackingUrl = isSelfDelivery
+      ? null
+      : parsed.data.trackingUrl || (trackingNum ? buildTrackingUrl(carrier, trackingNum) || order.tracking_url : null);
 
     const { data: updatedFulfillment, error: fulfillError } = await adminDb
       .from("seller_fulfillments")

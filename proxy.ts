@@ -1,7 +1,55 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+function isAuthOrProtectedPath(pathname: string): boolean {
+  return (
+    pathname === "/login" ||
+    pathname === "/signup" ||
+    pathname === "/checkout" ||
+    pathname.startsWith("/checkout/") ||
+    pathname === "/account" ||
+    pathname.startsWith("/account/") ||
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname === "/seller" ||
+    pathname.startsWith("/seller/")
+  );
+}
+
 export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // Fast path: public browsing routes & APIs bypass Supabase Auth round-trip completely
+  if (!isAuthOrProtectedPath(pathname)) {
+    return NextResponse.next({ request });
+  }
+
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("-auth-token"));
+
+  // Fast path when visitor has no auth cookie at all (avoid remote Supabase call)
+  if (!hasAuthCookie) {
+    if (pathname === "/checkout" || pathname.startsWith("/checkout/")) {
+      const nextDestination = `${pathname}${request.nextUrl.search}`;
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("next", nextDestination);
+      return NextResponse.redirect(loginUrl);
+    }
+
+    if (pathname === "/account" || pathname.startsWith("/account/")) {
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("next", "/account");
+      return NextResponse.redirect(loginUrl);
+    }
+
+    if ((pathname === "/admin" || pathname.startsWith("/admin/")) && pathname !== "/admin/login") {
+      return NextResponse.redirect(new URL("/admin/login", request.url));
+    }
+
+    return NextResponse.next({ request });
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return NextResponse.next({ request });
@@ -23,7 +71,6 @@ export async function proxy(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const { pathname } = request.nextUrl;
 
   // 1. Authenticated users (Customer, Seller, Admin)
   if (user) {
@@ -36,8 +83,7 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
-  // 2. Unauthenticated visitors
-  // Strict checkout auth protection: Must login or signup when proceeding to purchase
+  // 2. Visitors with stale/expired auth cookie
   if (pathname === "/checkout" || pathname.startsWith("/checkout/")) {
     const nextDestination = `${pathname}${request.nextUrl.search}`;
     const loginUrl = new URL("/login", request.url);
@@ -45,28 +91,18 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Protected customer account
   if (pathname === "/account" || pathname.startsWith("/account/")) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", "/account");
     return NextResponse.redirect(loginUrl);
   }
 
-  // Protected executive admin portal
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     if (pathname !== "/admin/login") {
       return NextResponse.redirect(new URL("/admin/login", request.url));
     }
   }
 
-  // ALL other pages are completely public for browsing:
-  // - Root (/)
-  // - Storefront (/store)
-  // - Product detail pages (/products/[slug])
-  // - Informational pages (/shipping, /returns, /contact, /about, /terms, /privacy, /orders)
-  // - Seller portal (/seller)
-  // - APIs (/api/...)
-  // - Auth endpoints (/auth/...)
   return response;
 }
 

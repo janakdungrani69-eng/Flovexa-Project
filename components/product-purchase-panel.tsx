@@ -142,6 +142,10 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
     return Math.round(pricePaise / 100 / 4);
   }, [pricePaise]);
 
+  useEffect(() => {
+    router.prefetch("/checkout");
+  }, [router]);
+
   function updateQuantity(delta: number) {
     setQuantity((current) => Math.max(1, Math.min(20, current + delta)));
   }

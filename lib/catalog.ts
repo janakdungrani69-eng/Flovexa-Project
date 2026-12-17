@@ -89,3 +89,126 @@ const getCachedProducts = unstable_cache(
 export const getProducts = cache(async (): Promise<Product[]> => {
   return getCachedProducts();
 });
+
+export type CachedFeaturedReview = {
+  id?: string;
+  author: string;
+  city: string;
+  product: string;
+  productSlug?: string;
+  quote: string;
+  rating: number;
+  date?: string;
+};
+
+export type CachedProductReview = {
+  id?: string;
+  author: string;
+  rating: number;
+  date: string;
+  title: string;
+  body: string;
+  location: string;
+};
+
+async function fetchStorefrontMetricsRaw(): Promise<{
+  salesByKey: Record<string, number>;
+  featuredReviews: CachedFeaturedReview[];
+}> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !serviceKey) return { salesByKey: {}, featuredReviews: [] };
+
+  const salesByKey: Record<string, number> = {};
+  let featuredReviews: CachedFeaturedReview[] = [];
+
+  try {
+    const supabase = createClient(url, serviceKey, { auth: { persistSession: false } });
+    const [orderItemsRes, reviewsRes] = await Promise.all([
+      supabase.from("order_items").select("product_id, product_name, quantity").limit(2000),
+      supabase
+        .from("product_reviews")
+        .select("id, customer_name, location, rating, title, comment, created_at, product_name, product_slug")
+        .eq("status", "approved")
+        .order("created_at", { ascending: false })
+        .limit(10),
+    ]);
+
+    for (const item of orderItemsRes.data ?? []) {
+      const q = item.quantity || 1;
+      if (item.product_id) {
+        salesByKey[item.product_id] = (salesByKey[item.product_id] || 0) + q;
+      }
+      if (item.product_name) {
+        const norm = item.product_name.trim().toLowerCase();
+        salesByKey[norm] = (salesByKey[norm] || 0) + q;
+      }
+    }
+
+    if (reviewsRes.data && reviewsRes.data.length > 0) {
+      featuredReviews = reviewsRes.data.map((r) => ({
+        id: r.id,
+        author: r.customer_name || "Verified Buyer",
+        city: r.location || "India",
+        product: r.product_name || "Flovexa Fragrance",
+        productSlug: r.product_slug ?? undefined,
+        quote: r.comment || r.title || "Exceptional fragrance with stunning sillage.",
+        rating: r.rating || 5,
+        date: r.created_at,
+      }));
+    }
+  } catch (err) {
+    console.warn("[catalog] Storefront metrics cache fallback:", err);
+  }
+
+  return { salesByKey, featuredReviews };
+}
+
+const getCachedStorefrontMetrics = unstable_cache(
+  fetchStorefrontMetricsRaw,
+  ["flovexa-storefront-metrics-v1"],
+  { revalidate: 60, tags: ["products", "reviews"] }
+);
+
+export const getStorefrontMetrics = cache(async () => {
+  return getCachedStorefrontMetrics();
+});
+
+const getCachedProductReviews = unstable_cache(
+  async (productId: string, productSlug: string, productName: string): Promise<CachedProductReview[]> => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    if (!url || !serviceKey) return [];
+
+    try {
+      const supabase = createClient(url, serviceKey, { auth: { persistSession: false } });
+      const { data: dbReviews } = await supabase
+        .from("product_reviews")
+        .select("id, customer_name, location, rating, title, comment, created_at")
+        .eq("status", "approved")
+        .or(`product_id.eq.${productId},product_slug.eq.${productSlug},product_name.ilike.%${productName}%`)
+        .order("created_at", { ascending: false })
+        .limit(25);
+
+      return (dbReviews ?? []).map((r) => ({
+        id: r.id as string | undefined,
+        author: (r.customer_name as string) || "Verified Customer",
+        rating: (r.rating as number) || 5,
+        date: new Date(r.created_at as string).toLocaleDateString("en-IN", { dateStyle: "medium" }),
+        title: (r.title as string) || "Exceptional luxury fragrance",
+        body: (r.comment as string) || "",
+        location: (r.location as string) || "India",
+      }));
+    } catch {
+      return [];
+    }
+  },
+  ["flovexa-product-reviews-v1"],
+  { revalidate: 60, tags: ["reviews"] }
+);
+
+export const getProductReviews = cache(
+  async (productId: string, productSlug: string, productName: string) => {
+    return getCachedProductReviews(productId, productSlug, productName);
+  }
+);

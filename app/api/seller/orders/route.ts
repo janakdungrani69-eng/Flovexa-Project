@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 import { getActiveSeller } from "@/lib/supabase/seller-user";
-import { getStoreRole } from "@/lib/supabase/roles";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { syncPendingRazorpayOrders } from "@/lib/sync-orders";
-import { syncAllShippedOrders } from "@/lib/courier-tracking";
+import { DEFAULT_COURIER, buildTrackingUrl, isSelfDeliveryCarrier } from "@/lib/delivery";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,17 +35,7 @@ export async function GET() {
       console.warn("Test order auto-purge check handled:", purgeErr);
     }
 
-    // 2. Reconcile and auto-confirm any orders paid via UPI / Razorpay, and auto-update delivered shipments
-    try {
-      await Promise.all([
-        syncPendingRazorpayOrders(),
-        syncAllShippedOrders(),
-      ]);
-    } catch (syncErr) {
-      console.warn("Background order sync handled in seller orders:", syncErr);
-    }
-
-    // 3. Query confirmed store orders directly
+    // 2. Query confirmed store orders directly (fast, non-blocking)
     const { data: dbOrders, error: orderErr } = await adminDb
       .from("orders")
       .select(`
@@ -137,6 +125,12 @@ export async function GET() {
       }];
 
       const fulfillmentData = fulfillmentMap.get(order.id);
+      const rawCarrier = fulfillmentData?.tracking_carrier || order.tracking_carrier || DEFAULT_COURIER;
+      const isSelf = isSelfDeliveryCarrier(rawCarrier);
+      const trackingNum = isSelf ? null : (fulfillmentData?.tracking_number || order.tracking_number || null);
+      const trackingUrl = isSelf
+        ? null
+        : (fulfillmentData?.tracking_url || order.tracking_url || (trackingNum ? buildTrackingUrl(rawCarrier, trackingNum) : null));
 
       return [{
         id: order.id,
@@ -149,9 +143,9 @@ export async function GET() {
         order_items: orderItems,
         fulfillment: {
           status: fulfillmentData?.status || order.status || "paid",
-          tracking_carrier: fulfillmentData?.tracking_carrier || order.tracking_carrier || "Mahavir Express",
-          tracking_number: fulfillmentData?.tracking_number || order.tracking_number || null,
-          tracking_url: fulfillmentData?.tracking_url || order.tracking_url || (order.tracking_number ? "https://shreemahavircourier.com/" : null),
+          tracking_carrier: rawCarrier,
+          tracking_number: trackingNum,
+          tracking_url: trackingUrl,
         },
       }];
     });

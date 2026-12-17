@@ -2,9 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, PackageCheck, Sparkles, Star, Truck } from "lucide-react";
+import { ArrowRight, Handshake, PackageCheck, Sparkles, Star, Truck } from "lucide-react";
 import { money } from "@/lib/money";
 import { generateDefaultSku } from "@/lib/products";
+import { DEFAULT_COURIER, isSelfDeliveryCarrier } from "@/lib/delivery";
 
 type Result = {
   orderNumber: string;
@@ -179,24 +180,38 @@ export default function OrderLookup() {
           </div>
 
           {result.shipments?.length
-            ? result.shipments.map((shipment, index) => (
-                <div className="seller-tracking-row" key={`${result.orderNumber}-${index}`}>
-                  <span>
-                    {shipment.storeName} · {shipment.status.replaceAll("_", " ")}
+            ? result.shipments.map((shipment, index) => {
+                const isSelf = isSelfDeliveryCarrier(shipment.trackingCarrier);
+                return (
+                  <div className="seller-tracking-row" key={`${result.orderNumber}-${index}`}>
+                    <span>
+                      {shipment.storeName} · {shipment.status.replaceAll("_", " ")}
+                    </span>
+                    {isSelf ? (
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#7a5329", fontWeight: 600 }}>
+                        <Handshake size={14} /> Hand Delivery (Self)
+                      </span>
+                    ) : (shipment.trackingUrl || shipment.trackingNumber) ? (
+                      <a href={shipment.trackingUrl || "https://shreemahavircourier.com/"} target="_blank" rel="noreferrer">
+                        {shipment.trackingCarrier || DEFAULT_COURIER}
+                        {shipment.trackingNumber ? ` · ${shipment.trackingNumber}` : ""}
+                        <ArrowRight size={14} />
+                      </a>
+                    ) : null}
+                  </div>
+                );
+              })
+            : isSelfDeliveryCarrier(result.trackingCarrier) ? (
+                <div className="seller-tracking-row">
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#7a5329", fontWeight: 600 }}>
+                    <Handshake size={15} />
+                    Hand Delivery (Self) · {result.status === "delivered" ? "Hand-Delivered directly" : "Out for Hand Delivery"}
                   </span>
-                  {(shipment.trackingUrl || shipment.trackingNumber) && (
-                    <a href={shipment.trackingUrl || "https://shreemahavircourier.com/"} target="_blank" rel="noreferrer">
-                      {shipment.trackingCarrier || "Mahavir Express"}
-                      {shipment.trackingNumber ? ` · ${shipment.trackingNumber}` : ""}
-                      <ArrowRight size={14} />
-                    </a>
-                  )}
                 </div>
-              ))
-            : (result.trackingUrl || result.trackingNumber) && (
+              ) : (result.trackingUrl || result.trackingNumber) && (
                 <a className="tracking-link" href={result.trackingUrl || "https://shreemahavircourier.com/"} target="_blank" rel="noreferrer">
                   <Truck size={15} />
-                  {result.trackingCarrier || "Mahavir Express"} · Consignment #{result.trackingNumber}
+                  {result.trackingCarrier || DEFAULT_COURIER} · Consignment #{result.trackingNumber}
                   <ArrowRight size={15} />
                 </a>
               )}

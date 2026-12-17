@@ -29,10 +29,12 @@ import {
   Truck,
   UserRound,
   X,
+  Handshake,
 } from "lucide-react";
 import ShippingLabelModal from "@/components/shipping-label-modal";
 import DeliveredOrderThankYouModal from "@/components/delivered-order-thank-you-modal";
 import { generateDefaultSku } from "@/lib/products";
+import { DEFAULT_COURIER, isSelfDeliveryCarrier } from "@/lib/delivery";
 
 type Tab = "orders" | "wishlist" | "addresses" | "profile" | "privilege" | "concierge";
 
@@ -841,6 +843,7 @@ export default function CustomerAccount({ email }: { email: string }) {
                       const isDelivered = order.status === "delivered";
                       const isShipped = ["shipped", "out_for_delivery"].includes(order.status) || isDelivered;
                       const isPacked = ["confirmed", "processing", "packed"].includes(order.status) || isShipped;
+                      const isSelfDelivery = isSelfDeliveryCarrier(order.tracking_carrier);
 
                       const placedAtMs = new Date(order.created_at).getTime();
                       const hoursSincePlaced = (Date.now() - placedAtMs) / (1000 * 60 * 60);
@@ -975,7 +978,14 @@ export default function CustomerAccount({ email }: { email: string }) {
                           {/* Order Footer & Actions */}
                           <div className="order-card-actions">
                             <div className="order-shipment-meta">
-                              {order.tracking_url ? (
+                              {isSelfDelivery && isShipped ? (
+                                <span className="order-dispatch-text">
+                                  <Handshake size={14} />{" "}
+                                  {isDelivered
+                                    ? "Hand-Delivered directly · Flovexa Direct Handover"
+                                    : "Out for Hand-to-Hand Delivery · Flovexa Direct"}
+                                </span>
+                              ) : order.tracking_url && !isSelfDelivery ? (
                                 <a
                                   href={order.tracking_url}
                                   target="_blank"
@@ -987,7 +997,8 @@ export default function CustomerAccount({ email }: { email: string }) {
                                 </a>
                               ) : (
                                 <span className="order-dispatch-text">
-                                  <Truck size={14} /> Being carefully packed at our fragrance atelier
+                                  <Truck size={14} />{" "}
+                                  {isDelivered ? "Order delivered" : "Being carefully packed at our fragrance atelier"}
                                 </span>
                               )}
 
@@ -1068,13 +1079,21 @@ export default function CustomerAccount({ email }: { email: string }) {
                             </div>
                           </div>
 
-                          {/* Express Courier Live Tracking Bar */}
-                          {order.tracking_number && (
+                          {/* Express Courier Live Tracking Bar OR Hand-to-Hand Delivery Notice */}
+                          {isSelfDelivery && isShipped ? (
+                            <div style={{ marginTop: "12px", padding: "10px 14px", background: "#fdf8ef", border: "1px solid #ebd9bf", borderRadius: "4px", fontSize: "12px", color: "#6b4a26", display: "flex", alignItems: "center", gap: "8px" }}>
+                              <Handshake size={15} color="#aa8050" />
+                              <span>
+                                Delivery Method: <strong>Hand Delivery (Self)</strong> ·{" "}
+                                {isDelivered ? "Handed over directly to you." : "Our team will hand-deliver your order directly."}
+                              </span>
+                            </div>
+                          ) : order.tracking_number ? (
                             <div style={{ marginTop: "12px", padding: "10px 14px", background: "#f5f8f3", border: "1px solid #d4e3ce", borderRadius: "4px", fontSize: "12px", color: "#2d5423", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
                               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                                 <Truck size={15} color="#3b6032" />
                                 <span>
-                                  Logistics Partner: <strong>{order.tracking_carrier || "Mahavir Express"}</strong> · Consignment ID: <code style={{ fontFamily: "var(--font-mono, monospace)", fontWeight: 700, background: "#e8f0e5", padding: "2px 7px", borderRadius: "3px", color: "#1f3d17" }}>{order.tracking_number}</code>
+                                  Logistics Partner: <strong>{order.tracking_carrier || DEFAULT_COURIER}</strong> · Consignment ID: <code style={{ fontFamily: "var(--font-mono, monospace)", fontWeight: 700, background: "#e8f0e5", padding: "2px 7px", borderRadius: "3px", color: "#1f3d17" }}>{order.tracking_number}</code>
                                 </span>
                               </div>
                               <a
@@ -1086,7 +1105,7 @@ export default function CustomerAccount({ email }: { email: string }) {
                                 <ExternalLink size={12} /> Track on Mahavir Express ↗
                               </a>
                             </div>
-                          )}
+                          ) : null}
 
                           {/* Strict No-Return Policy Notice */}
                           <div style={{ marginTop: "10px", padding: "9px 12px", background: "#fdfbf7", border: "1px solid #ebd9bf", borderRadius: "4px", fontSize: "11px", color: "#6e5d4e", display: "flex", alignItems: "center", gap: "8px" }}>

@@ -12,8 +12,6 @@ import { getStoreRole } from "@/lib/supabase/roles";
 import { getStorefrontContent } from "@/lib/storefront-content-server";
 import { getAdminUser } from "@/lib/supabase/admin-user";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { syncPendingRazorpayOrders } from "@/lib/sync-orders";
-import { syncAllShippedOrders } from "@/lib/courier-tracking";
 import { noIndexMetadata } from "@/lib/seo";
 
 export const metadata = noIndexMetadata("Executive Owner Admin - Flovexa Control Center");
@@ -37,16 +35,6 @@ export default async function AdminPage() {
   let reviews: AdminReview[] = [];
 
   try {
-    // Reconcile and auto-confirm any orders paid via UPI / Razorpay, and auto-update delivered shipments
-    try {
-      await Promise.all([
-        syncPendingRazorpayOrders(),
-        syncAllShippedOrders(),
-      ]);
-    } catch (syncErr) {
-      console.warn("Background order sync handled in admin:", syncErr);
-    }
-
     const supabase = createAdminSupabase();
 
     const [productResult, orderResult, returnResult, reportResult, usersResult, couponResult, orderItemsResult, reviewsResult] =

@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   AlertTriangle,
@@ -37,8 +38,11 @@ import {
   Undo2,
   Users,
   UsersRound,
+  Handshake,
+  Truck,
 } from "lucide-react";
 import { generateDefaultSku, type Product } from "@/lib/products";
+import { DEFAULT_COURIER, MAHAVIR_TRACKING_PORTAL, SELF_DELIVERY_CARRIER, isSelfDeliveryCarrier } from "@/lib/delivery";
 import AdminCustomers, { type AdminCustomer, type AbandonedCartRecord } from "@/components/admin-customers";
 import AdminStorefront from "@/components/admin-storefront";
 import AdminReviews, { type AdminReview } from "@/components/admin-reviews";
@@ -170,12 +174,49 @@ export default function AdminDashboard({
   categories: string[];
   storefrontSettings: StorefrontSettings;
 }) {
+  const router = useRouter();
   const [tab, setTab] = useState<
     "overview" | "orders" | "products" | "sellers" | "customers" | "returns" | "reports" | "storefront" | "promotions" | "reviews"
   >("overview");
   const [products, setProducts] = useState(initialProducts);
   const [orders, setOrders] = useState(initialOrders);
   const [returnRequests, setReturnRequests] = useState(initialReturns);
+
+  useEffect(() => {
+    setOrders(initialOrders);
+  }, [initialOrders]);
+
+  useEffect(() => {
+    setProducts(initialProducts);
+  }, [initialProducts]);
+
+  useEffect(() => {
+    setReturnRequests(initialReturns);
+  }, [initialReturns]);
+
+  // Non-blocking background sync for Razorpay & Mahavir Courier (throttled to 2 min)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const lastSync = Number(window.sessionStorage.getItem("flovexa_last_bg_sync") || "0");
+    if (Date.now() - lastSync < 120_000) return;
+    window.sessionStorage.setItem("flovexa_last_bg_sync", String(Date.now()));
+    let cancelled = false;
+    void fetch("/api/orders/sync", { method: "POST" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((syncData) => {
+        if (
+          !cancelled &&
+          syncData &&
+          ((syncData.orders?.synced ?? 0) > 0 || (syncData.delivery?.deliveredCount ?? 0) > 0)
+        ) {
+          router.refresh();
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
   const [selected, setSelected] = useState<AdminProduct | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(blank);
@@ -197,6 +238,8 @@ export default function AdminDashboard({
   const [shipments, setShipments] = useState<
     Record<string, { trackingCarrier: string; trackingNumber: string; trackingUrl: string }>
   >({});
+  const [deliveryModes, setDeliveryModes] = useState<Record<string, "courier" | "self">>({});
+  const [syncingOrderId, setSyncingOrderId] = useState<string | null>(null);
   const [selectedLabelOrders, setSelectedLabelOrders] = useState<ShippingLabelOrder[] | null>(null);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
 
@@ -454,28 +497,72 @@ export default function AdminDashboard({
     }
   }
 
-  async function updateOrder(order: AdminOrder, status = order.status) {
+  function deliveryModeForOrder(order: AdminOrder): "courier" | "self" {
+    if (deliveryModes[order.id]) return deliveryModes[order.id];
+    return isSelfDeliveryCarrier(order.tracking_carrier) ? "self" : "courier";
+  }
+
+  async function updateOrder(
+    order: AdminOrder,
+    status = order.status,
+    overrideMode?: "courier" | "self"
+  ) {
+    const mode = overrideMode ?? deliveryModeForOrder(order);
     const values = shipments[order.id] ?? {
-      trackingCarrier: order.tracking_carrier || "Mahavir Express",
+      trackingCarrier: order.tracking_carrier || DEFAULT_COURIER,
       trackingNumber: order.tracking_number ?? "",
-      trackingUrl: order.tracking_url || "https://shreemahavircourier.com/",
+      trackingUrl: isSelfDeliveryCarrier(order.tracking_carrier) ? "" : (order.tracking_url || MAHAVIR_TRACKING_PORTAL),
     };
+    const isSelf = mode === "self" || isSelfDeliveryCarrier(values.trackingCarrier);
     const response = await fetch(`/api/admin/orders/${order.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         status,
-        trackingCarrier: values.trackingCarrier || "Mahavir Express",
-        trackingNumber: values.trackingNumber,
-        trackingUrl: values.trackingUrl || "https://shreemahavircourier.com/",
+        deliveryMode: isSelf ? "self" : "courier",
+        trackingCarrier: isSelf ? SELF_DELIVERY_CARRIER : (values.trackingCarrier || DEFAULT_COURIER),
+        trackingNumber: isSelf ? "" : values.trackingNumber,
+        trackingUrl: isSelf ? "" : (values.trackingUrl || MAHAVIR_TRACKING_PORTAL),
       }),
     });
     const result = await response.json();
     if (response.ok) {
       setOrders((current) => current.map((item) => (item.id === order.id ? result.order : item)));
-      setMessage(`Fulfillment for order ${order.order_number} updated.`);
+      setMessage(
+        isSelf && status === "delivered"
+          ? `Order ${order.order_number} marked as Hand-Delivered (Self).`
+          : isSelf && status === "shipped"
+            ? `Order ${order.order_number} marked Out for Hand Delivery (No Tracking ID).`
+            : `Fulfillment for order ${order.order_number} updated.`
+      );
     } else {
       setMessage(result.error ?? "Could not update order.");
+    }
+  }
+
+  async function syncAdminOrderTracking(order: AdminOrder) {
+    setSyncingOrderId(order.id);
+    setMessage("");
+    try {
+      const response = await fetch("/api/orders/track-sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: order.id }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Could not sync Mahavir tracking.");
+      if (result.status === "delivered") {
+        setOrders((current) =>
+          current.map((item) => (item.id === order.id ? { ...item, status: "delivered" } : item))
+        );
+        setMessage(`Order ${order.order_number} confirmed DELIVERED by Mahavir Express.`);
+      } else {
+        setMessage(result.message || `Order ${order.order_number} is still in transit (${order.tracking_number || "Mahavir Express"}).`);
+      }
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Could not sync Mahavir tracking.");
+    } finally {
+      setSyncingOrderId(null);
     }
   }
 
@@ -1345,79 +1432,177 @@ export default function AdminDashboard({
                         </div>
                       )}
 
-                      {order.status !== "cancelled" && order.status !== "refunded" && (
-                        <div className="order-actions">
-                          <label>
-                            Order Status
-                            <select
-                              value={order.status}
-                              onChange={(event) => updateOrder(order, event.target.value)}
-                            >
-                              <option value="paid">Paid</option>
-                              <option value="processing">Processing</option>
-                              <option value="shipped">Shipped</option>
-                              <option value="delivered">Delivered</option>
-                            </select>
-                          </label>
-                          <label>
-                            Courier Carrier
-                            <input
-                              value={shipments[order.id]?.trackingCarrier ?? order.tracking_carrier ?? "Mahavir Express"}
-                              onChange={(event) =>
-                                setShipments((all) => ({
-                                  ...all,
-                                  [order.id]: {
-                                    ...all[order.id],
-                                    trackingCarrier: event.target.value,
-                                    trackingNumber: all[order.id]?.trackingNumber ?? order.tracking_number ?? "",
-                                    trackingUrl: all[order.id]?.trackingUrl ?? order.tracking_url ?? "https://shreemahavircourier.com/",
-                                  },
-                                }))
-                              }
-                              placeholder="Mahavir Express"
-                            />
-                          </label>
-                          <label>
-                            Tracking / AWB #
-                            <input
-                              value={shipments[order.id]?.trackingNumber ?? order.tracking_number ?? ""}
-                              onChange={(event) =>
-                                setShipments((all) => ({
-                                  ...all,
-                                  [order.id]: {
-                                    ...all[order.id],
-                                    trackingNumber: event.target.value,
-                                    trackingCarrier: all[order.id]?.trackingCarrier ?? order.tracking_carrier ?? "Mahavir Express",
-                                    trackingUrl: all[order.id]?.trackingUrl ?? order.tracking_url ?? "https://shreemahavircourier.com/",
-                                  },
-                                }))
-                              }
-                              placeholder="AWB / Waybill reference"
-                            />
-                          </label>
-                          <label>
-                            Live Tracking Link
-                            <input
-                              value={shipments[order.id]?.trackingUrl ?? order.tracking_url ?? "https://shreemahavircourier.com/"}
-                              onChange={(event) =>
-                                setShipments((all) => ({
-                                  ...all,
-                                  [order.id]: {
-                                    ...all[order.id],
-                                    trackingUrl: event.target.value,
-                                    trackingCarrier: all[order.id]?.trackingCarrier ?? order.tracking_carrier ?? "Mahavir Express",
-                                    trackingNumber: all[order.id]?.trackingNumber ?? order.tracking_number ?? "",
-                                  },
-                                }))
-                              }
-                              placeholder="https://shreemahavircourier.com/"
-                            />
-                          </label>
-                          <button onClick={() => updateOrder(order)}>
-                            <Save size={14} /> Save fulfillment
-                          </button>
-                        </div>
-                      )}
+                      {order.status !== "cancelled" && order.status !== "refunded" && (() => {
+                        const mode = deliveryModeForOrder(order);
+                        return (
+                          <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                              <div style={{ display: "inline-flex", background: "#f2ede4", padding: 3, borderRadius: 5, gap: 4 }}>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeliveryModes((curr) => ({ ...curr, [order.id]: "courier" }))}
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 5,
+                                    padding: "5px 10px",
+                                    borderRadius: 4,
+                                    border: "none",
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    cursor: "pointer",
+                                    background: mode === "courier" ? "#fff" : "transparent",
+                                    color: mode === "courier" ? "#2d5423" : "#6c6256",
+                                  }}
+                                >
+                                  <Truck size={12} /> Mahavir Courier (Tracking ID)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeliveryModes((curr) => ({ ...curr, [order.id]: "self" }))}
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 5,
+                                    padding: "5px 10px",
+                                    borderRadius: 4,
+                                    border: "none",
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    cursor: "pointer",
+                                    background: mode === "self" ? "#fff" : "transparent",
+                                    color: mode === "self" ? "#7a5329" : "#6c6256",
+                                  }}
+                                >
+                                  <Handshake size={12} /> Hand Delivery (Self / No ID)
+                                </button>
+                              </div>
+
+                              {isSelfDeliveryCarrier(order.tracking_carrier) && (
+                                <span style={{ fontSize: 11, fontWeight: 700, color: "#7a5329", background: "#fdf6ea", border: "1px solid #ebd9bf", padding: "4px 9px", borderRadius: 4 }}>
+                                  🤝 Self / Hand-to-Hand Delivery Mode
+                                </span>
+                              )}
+                            </div>
+
+                            {mode === "self" ? (
+                              <div className="order-actions" style={{ alignItems: "center", background: "#fdf9f2", padding: "10px 12px", borderRadius: 4, border: "1px dashed #dcc8aa" }}>
+                                <label>
+                                  Order Status
+                                  <select
+                                    value={order.status}
+                                    onChange={(event) => updateOrder(order, event.target.value, "self")}
+                                  >
+                                    <option value="paid">Paid</option>
+                                    <option value="processing">Processing</option>
+                                    <option value="shipped">Out for Hand Delivery</option>
+                                    <option value="delivered">Delivered (Hand-to-Hand)</option>
+                                  </select>
+                                </label>
+                                <span style={{ fontSize: 12, color: "#67594a", flex: "1 1 220px" }}>
+                                  Tracking ID zaroori nahi hai — hand-to-hand delivery ke baad &quot;Mark Hand-Delivered&quot; dabayein.
+                                </span>
+                                {order.status !== "shipped" && order.status !== "delivered" && (
+                                  <button type="button" onClick={() => updateOrder(order, "shipped", "self")}>
+                                    <Handshake size={14} /> Out for Hand Delivery
+                                  </button>
+                                )}
+                                {order.status !== "delivered" && (
+                                  <button
+                                    type="button"
+                                    style={{ background: "#24662d", color: "#fff", borderColor: "#24662d" }}
+                                    onClick={() => updateOrder(order, "delivered", "self")}
+                                  >
+                                    <Check size={14} /> Mark Hand-Delivered
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="order-actions">
+                                <label>
+                                  Order Status
+                                  <select
+                                    value={order.status}
+                                    onChange={(event) => updateOrder(order, event.target.value, "courier")}
+                                  >
+                                    <option value="paid">Paid</option>
+                                    <option value="processing">Processing</option>
+                                    <option value="shipped">Shipped</option>
+                                    <option value="delivered">Delivered</option>
+                                  </select>
+                                </label>
+                                <label>
+                                  Courier Carrier
+                                  <input
+                                    value={shipments[order.id]?.trackingCarrier ?? (isSelfDeliveryCarrier(order.tracking_carrier) ? DEFAULT_COURIER : (order.tracking_carrier ?? DEFAULT_COURIER))}
+                                    onChange={(event) =>
+                                      setShipments((all) => ({
+                                        ...all,
+                                        [order.id]: {
+                                          ...all[order.id],
+                                          trackingCarrier: event.target.value,
+                                          trackingNumber: all[order.id]?.trackingNumber ?? order.tracking_number ?? "",
+                                          trackingUrl: all[order.id]?.trackingUrl ?? order.tracking_url ?? MAHAVIR_TRACKING_PORTAL,
+                                        },
+                                      }))
+                                    }
+                                    placeholder="Mahavir Express"
+                                  />
+                                </label>
+                                <label>
+                                  Tracking / AWB #
+                                  <input
+                                    value={shipments[order.id]?.trackingNumber ?? order.tracking_number ?? ""}
+                                    onChange={(event) =>
+                                      setShipments((all) => ({
+                                        ...all,
+                                        [order.id]: {
+                                          ...all[order.id],
+                                          trackingNumber: event.target.value,
+                                          trackingCarrier: all[order.id]?.trackingCarrier ?? order.tracking_carrier ?? DEFAULT_COURIER,
+                                          trackingUrl: all[order.id]?.trackingUrl ?? order.tracking_url ?? MAHAVIR_TRACKING_PORTAL,
+                                        },
+                                      }))
+                                    }
+                                    placeholder="AWB / Waybill reference"
+                                  />
+                                </label>
+                                <label>
+                                  Live Tracking Link
+                                  <input
+                                    value={shipments[order.id]?.trackingUrl ?? (isSelfDeliveryCarrier(order.tracking_carrier) ? MAHAVIR_TRACKING_PORTAL : (order.tracking_url ?? MAHAVIR_TRACKING_PORTAL))}
+                                    onChange={(event) =>
+                                      setShipments((all) => ({
+                                        ...all,
+                                        [order.id]: {
+                                          ...all[order.id],
+                                          trackingUrl: event.target.value,
+                                          trackingCarrier: all[order.id]?.trackingCarrier ?? order.tracking_carrier ?? DEFAULT_COURIER,
+                                          trackingNumber: all[order.id]?.trackingNumber ?? order.tracking_number ?? "",
+                                        },
+                                      }))
+                                    }
+                                    placeholder="https://shreemahavircourier.com/"
+                                  />
+                                </label>
+                                <button type="button" onClick={() => updateOrder(order, order.status, "courier")}>
+                                  <Save size={14} /> Save fulfillment
+                                </button>
+                                {order.status === "shipped" && order.tracking_number && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void syncAdminOrderTracking(order)}
+                                    disabled={syncingOrderId === order.id}
+                                  >
+                                    <RefreshCw size={14} />
+                                    {syncingOrderId === order.id ? "Checking…" : "Sync Mahavir"}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </article>
                   );
                 })}

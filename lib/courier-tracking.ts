@@ -1,20 +1,15 @@
 import "server-only";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { sendOrderEmail } from "@/lib/order-email";
+import {
+  DEFAULT_COURIER,
+  MAHAVIR_TRACKING_PORTAL,
+  SELF_DELIVERY_CARRIER,
+  buildTrackingUrl,
+  isSelfDeliveryCarrier,
+} from "@/lib/delivery";
 
-export const DEFAULT_COURIER = "Mahavir Express";
-export const MAHAVIR_TRACKING_PORTAL = "https://shreemahavircourier.com/";
-
-/**
- * Returns the customer-facing tracking URL for a given carrier & consignment number.
- */
-export function buildTrackingUrl(carrier: string = DEFAULT_COURIER, trackingNumber?: string | null): string {
-  const normCarrier = (carrier || "").toLowerCase();
-  if (normCarrier.includes("mahavir") || normCarrier.includes("shree")) {
-    return trackingNumber ? `${MAHAVIR_TRACKING_PORTAL}?cn=${encodeURIComponent(trackingNumber)}` : MAHAVIR_TRACKING_PORTAL;
-  }
-  return MAHAVIR_TRACKING_PORTAL;
-}
+export { DEFAULT_COURIER, MAHAVIR_TRACKING_PORTAL, SELF_DELIVERY_CARRIER, buildTrackingUrl, isSelfDeliveryCarrier };
 
 export type TrackingStatusResult = {
   carrier: string;
@@ -168,6 +163,19 @@ export async function syncOrderDeliveryStatus(orderId: string, forceMarkDelivere
 
   let isDelivered = forceMarkDelivered;
 
+  if (!isDelivered && (isSelfDeliveryCarrier(order.tracking_carrier) || !order.tracking_number)) {
+    return {
+      success: true,
+      status: order.status,
+      updated: false,
+      isSelfDelivery: true,
+      orderNumber: order.order_number,
+      carrier: order.tracking_carrier || SELF_DELIVERY_CARRIER,
+      trackingNumber: null,
+      message: "Self / Hand-to-Hand delivery — confirm delivered manually after handover.",
+    };
+  }
+
   if (!isDelivered && order.tracking_number) {
     const tracking = await checkMahavirTrackingStatus(order.tracking_number);
     isDelivered = tracking.delivered;
@@ -241,7 +249,7 @@ export async function syncAllShippedOrders(): Promise<{ checked: number; deliver
 
     let deliveredCount = 0;
     for (const order of shippedOrders) {
-      if (!order.tracking_number) continue;
+      if (!order.tracking_number || isSelfDeliveryCarrier(order.tracking_carrier)) continue;
       const res = await syncOrderDeliveryStatus(order.id);
       if (res.success && res.status === "delivered" && res.updated) {
         deliveredCount++;

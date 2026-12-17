@@ -37,10 +37,12 @@ import {
   FileSpreadsheet,
   Download,
   Camera,
+  Handshake,
 } from "lucide-react";
 import ShippingLabelModal, { type ShippingLabelOrder } from "@/components/shipping-label-modal";
 import { generateDefaultSku } from "@/lib/products";
 import { downloadCsvFile, formatPhoneForExcel, formatDateForExcel } from "@/lib/excel-export";
+import { DEFAULT_COURIER, MAHAVIR_TRACKING_PORTAL, SELF_DELIVERY_CARRIER, isSelfDeliveryCarrier } from "@/lib/delivery";
 
 export type ProductVariantItem = {
   id?: string;
@@ -188,8 +190,8 @@ function parseBottleSize(sizeStr: string): { amount: string; unit: string } {
 }
 
 const transitions: Record<string, string[]> = {
-  paid: ["processing"],
-  processing: ["shipped"],
+  paid: ["processing", "shipped", "delivered"],
+  processing: ["shipped", "delivered"],
   shipped: ["delivered"],
   delivered: [],
 };
@@ -289,6 +291,7 @@ export default function SellerDashboard({
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
   const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
   const [savingFulfillment, setSavingFulfillment] = useState<string | null>(null);
+  const [deliveryModes, setDeliveryModes] = useState<Record<string, "courier" | "self">>({});
   const [drafts, setDrafts] = useState<Record<string, { status: string; trackingCarrier: string; trackingNumber: string; trackingUrl: string }>>({});
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -403,24 +406,45 @@ export default function SellerDashboard({
     return result;
   }, [products, searchQuery, statusFilter, categoryFilter, sortBy]);
 
-  // Load orders
+  // Load orders immediately, then run non-blocking Razorpay/Mahavir sync in background (throttled)
   useEffect(() => {
     let cancelled = false;
-    void fetch("/api/seller/orders", { cache: "no-store" })
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Could not load Seller orders.");
-        if (cancelled) return;
-        setOrders(data.orders ?? []);
-        setReturns(data.returns ?? []);
-        setGrossSales(data.grossSalesPaise ?? 0);
-        setOrdersLoaded(true);
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        setOrdersError(error instanceof Error ? error.message : "Could not load Seller orders.");
-        setOrdersLoaded(true);
-      });
+    const loadSellerOrders = () =>
+      fetch("/api/seller/orders", { cache: "no-store" })
+        .then(async (response) => {
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Could not load Seller orders.");
+          if (cancelled) return;
+          setOrders(data.orders ?? []);
+          setReturns(data.returns ?? []);
+          setGrossSales(data.grossSalesPaise ?? 0);
+          setOrdersLoaded(true);
+        })
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          setOrdersError(error instanceof Error ? error.message : "Could not load Seller orders.");
+          setOrdersLoaded(true);
+        });
+
+    void loadSellerOrders().then(() => {
+      if (cancelled || typeof window === "undefined") return;
+      const lastSync = Number(window.sessionStorage.getItem("flovexa_last_bg_sync") || "0");
+      if (Date.now() - lastSync < 120_000) return;
+      window.sessionStorage.setItem("flovexa_last_bg_sync", String(Date.now()));
+      void fetch("/api/orders/sync", { method: "POST" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((syncData) => {
+          if (
+            !cancelled &&
+            syncData &&
+            ((syncData.orders?.synced ?? 0) > 0 || (syncData.delivery?.deliveredCount ?? 0) > 0)
+          ) {
+            void loadSellerOrders();
+          }
+        })
+        .catch(() => {});
+    });
+
     return () => {
       cancelled = true;
     };
@@ -1144,19 +1168,26 @@ export default function SellerDashboard({
     }
   }
 
+  function deliveryModeFor(order: SellerOrder): "courier" | "self" {
+    if (deliveryModes[order.id]) return deliveryModes[order.id];
+    return isSelfDeliveryCarrier(order.fulfillment.tracking_carrier) ? "self" : "courier";
+  }
+
   function draftFor(order: SellerOrder) {
+    const selfDelivery = isSelfDeliveryCarrier(order.fulfillment.tracking_carrier);
     return (
       drafts[order.id] ?? {
         status: order.fulfillment.status,
-        trackingCarrier: order.fulfillment.tracking_carrier || "Mahavir Express",
+        trackingCarrier: order.fulfillment.tracking_carrier || DEFAULT_COURIER,
         trackingNumber: order.fulfillment.tracking_number ?? "",
-        trackingUrl: order.fulfillment.tracking_url || "https://shreemahavircourier.com/",
+        trackingUrl: selfDelivery ? "" : (order.fulfillment.tracking_url || MAHAVIR_TRACKING_PORTAL),
       }
     );
   }
 
   async function saveFulfillment(order: SellerOrder) {
     const draft = draftFor(order);
+    const mode = deliveryModeFor(order);
     setSavingFulfillment(order.id);
     setMessage("");
     setErrorMessage("");
@@ -1166,8 +1197,10 @@ export default function SellerDashboard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...draft,
-          trackingCarrier: draft.trackingCarrier || "Mahavir Express",
-          trackingUrl: draft.trackingUrl || "https://shreemahavircourier.com/",
+          deliveryMode: mode,
+          trackingCarrier: mode === "self" ? SELF_DELIVERY_CARRIER : (draft.trackingCarrier || DEFAULT_COURIER),
+          trackingNumber: mode === "self" ? "" : draft.trackingNumber,
+          trackingUrl: mode === "self" ? "" : (draft.trackingUrl || MAHAVIR_TRACKING_PORTAL),
         }),
       });
       const data = await response.json();
@@ -1183,18 +1216,37 @@ export default function SellerDashboard({
     }
   }
 
-  async function handleQuickStatusUpdate(order: SellerOrder, updates: Partial<SellerOrder["fulfillment"]>) {
+  async function handleQuickStatusUpdate(
+    order: SellerOrder,
+    updates: Partial<SellerOrder["fulfillment"]> & { deliveryMode?: "courier" | "self" }
+  ) {
     const currentDraft = draftFor(order);
     const merged = { ...currentDraft, ...updates };
+    const inferredMode: "courier" | "self" =
+      updates.deliveryMode ??
+      (isSelfDeliveryCarrier(merged.tracking_carrier || (merged as any).trackingCarrier)
+        ? "self"
+        : "courier");
+
     setSavingFulfillment(order.id);
     setMessage("");
     setErrorMessage("");
     try {
       const payload = {
         status: merged.status,
-        trackingCarrier: merged.tracking_carrier || (merged as any).trackingCarrier || "Mahavir Express",
-        trackingNumber: merged.tracking_number || (merged as any).trackingNumber || "",
-        trackingUrl: merged.tracking_url || (merged as any).trackingUrl || "https://shreemahavircourier.com/",
+        deliveryMode: inferredMode,
+        trackingCarrier:
+          inferredMode === "self"
+            ? SELF_DELIVERY_CARRIER
+            : merged.tracking_carrier || (merged as any).trackingCarrier || DEFAULT_COURIER,
+        trackingNumber:
+          inferredMode === "self"
+            ? ""
+            : merged.tracking_number ?? (merged as any).trackingNumber ?? "",
+        trackingUrl:
+          inferredMode === "self"
+            ? ""
+            : merged.tracking_url || (merged as any).trackingUrl || MAHAVIR_TRACKING_PORTAL,
       };
       const response = await fetch(`/api/seller/orders/${order.id}`, {
         method: "PATCH",
@@ -1207,7 +1259,13 @@ export default function SellerDashboard({
         current.map((item) => (item.id === order.id ? { ...item, fulfillment: data.fulfillment } : item))
       );
       setDrafts((prev) => ({ ...prev, [order.id]: { ...merged, ...data.fulfillment } }));
-      setMessage(`Order ${order.order_number} status updated to ${data.fulfillment.status.replaceAll("_", " ")}.`);
+      if (inferredMode === "self" && data.fulfillment.status === "delivered") {
+        setMessage(`Order ${order.order_number} marked as Hand-Delivered! Customer review enabled.`);
+      } else if (inferredMode === "self" && data.fulfillment.status === "shipped") {
+        setMessage(`Order ${order.order_number} marked Out for Hand Delivery (no tracking ID needed).`);
+      } else {
+        setMessage(`Order ${order.order_number} status updated to ${data.fulfillment.status.replaceAll("_", " ")}.`);
+      }
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not update shipment.");
     } finally {
@@ -2837,106 +2895,224 @@ export default function SellerDashboard({
                                   <Sparkles size={14} /> New Order Request Received
                                 </strong>
                                 <p style={{ margin: "4px 0 0", fontSize: "11px", color: "#66584a" }}>
-                                  Accept this order to start hand-packing the perfume in Flovexa luxury gift box. Customer will see &quot;Order Packed&quot;.
+                                  Courier ke liye &quot;Accept &amp; Pack&quot; karein, ya agar paas ke customer ko haath-o-haath de diya hai to seedha &quot;Mark Hand-Delivered&quot; dabayein.
                                 </p>
                               </div>
-                              <button
-                                type="button"
-                                style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "#3b5b32", color: "#fff", border: "none", padding: "9px 16px", borderRadius: "4px", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
-                                onClick={() => void handleQuickStatusUpdate(order, { status: "processing" })}
-                                disabled={savingFulfillment === order.id}
-                              >
-                                <Check size={14} />
-                                {savingFulfillment === order.id ? "Accepting…" : "Accept Request & Pack"}
-                              </button>
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                                <button
+                                  type="button"
+                                  style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "#3b5b32", color: "#fff", border: "none", padding: "9px 16px", borderRadius: "4px", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
+                                  onClick={() => void handleQuickStatusUpdate(order, { status: "processing" })}
+                                  disabled={savingFulfillment === order.id}
+                                >
+                                  <Check size={14} />
+                                  {savingFulfillment === order.id ? "Accepting…" : "Accept Request & Pack"}
+                                </button>
+                                <button
+                                  type="button"
+                                  style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "#fff", color: "#24662d", border: "1px solid #9dc39f", padding: "8px 14px", borderRadius: "4px", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
+                                  onClick={() => void handleQuickStatusUpdate(order, { status: "delivered", deliveryMode: "self" })}
+                                  disabled={savingFulfillment === order.id}
+                                  title="Hand-to-Hand delivery bina tracking ID ke directly delivered mark karein"
+                                >
+                                  <Handshake size={14} />
+                                  Mark Hand-Delivered
+                                </button>
+                              </div>
                             </div>
                           </div>
                         )}
 
-                        {/* 2. Order Packed - Ready for Courier Dispatch (Status: processing) */}
-                        {order.fulfillment.status === "processing" && (
-                          <div style={{ marginTop: "14px", padding: "14px", background: "#f5f8f3", border: "1px solid #d4e3ce", borderRadius: "4px" }}>
-                            <strong style={{ display: "flex", alignItems: "center", gap: "6px", color: "#2d5423", fontSize: "13px" }}>
-                              <Package size={14} /> Order Packed in Atelier · Ready for Mahavir Express Handover
-                            </strong>
-                            <p style={{ margin: "4px 0 12px", fontSize: "11px", color: "#4f6848" }}>
-                              Parcel ko Mahavir Express courier partner ko de kar unse mila hua Tracking / Consignment Number yahan enter karein:
-                            </p>
-                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr auto", gap: "10px", alignItems: "flex-end" }}>
-                              <div>
-                                <label style={{ display: "block", fontSize: "10px", fontWeight: 600, color: "#4d5b48", marginBottom: "4px" }}>Logistics Partner</label>
-                                <input
-                                  type="text"
-                                  value={draft.trackingCarrier || "Mahavir Express"}
-                                  onChange={(e) => setDrafts((curr) => ({ ...curr, [order.id]: { ...draft, trackingCarrier: e.target.value } }))}
-                                  style={{ width: "100%", height: "36px", padding: "0 10px", fontSize: "12px", border: "1px solid #c2d4bc", borderRadius: "3px" }}
-                                />
+                        {/* 2. Order Packed - Ready for Courier OR Hand-to-Hand Delivery (Status: processing) */}
+                        {order.fulfillment.status === "processing" && (() => {
+                          const mode = deliveryModeFor(order);
+                          return (
+                            <div style={{ marginTop: "14px", padding: "14px", background: "#f5f8f3", border: "1px solid #d4e3ce", borderRadius: "4px" }}>
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", marginBottom: "10px" }}>
+                                <strong style={{ display: "flex", alignItems: "center", gap: "6px", color: "#2d5423", fontSize: "13px" }}>
+                                  <Package size={14} /> Order Packed · Choose Delivery Method
+                                </strong>
+                                <div style={{ display: "inline-flex", background: "#e5ece2", padding: "3px", borderRadius: "5px", gap: "4px" }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeliveryModes((curr) => ({ ...curr, [order.id]: "courier" }))}
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "5px",
+                                      padding: "5px 11px",
+                                      borderRadius: "4px",
+                                      border: "none",
+                                      fontSize: "11px",
+                                      fontWeight: 700,
+                                      cursor: "pointer",
+                                      background: mode === "courier" ? "#fff" : "transparent",
+                                      color: mode === "courier" ? "#2d5423" : "#5a6856",
+                                      boxShadow: mode === "courier" ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
+                                    }}
+                                  >
+                                    <Truck size={12} /> Mahavir Courier (Tracking ID)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeliveryModes((curr) => ({ ...curr, [order.id]: "self" }))}
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "5px",
+                                      padding: "5px 11px",
+                                      borderRadius: "4px",
+                                      border: "none",
+                                      fontSize: "11px",
+                                      fontWeight: 700,
+                                      cursor: "pointer",
+                                      background: mode === "self" ? "#fff" : "transparent",
+                                      color: mode === "self" ? "#7a5329" : "#5a6856",
+                                      boxShadow: mode === "self" ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
+                                    }}
+                                  >
+                                    <Handshake size={12} /> Hand Delivery (Self / No ID)
+                                  </button>
+                                </div>
                               </div>
-                              <div>
-                                <label style={{ display: "block", fontSize: "10px", fontWeight: 600, color: "#4d5b48", marginBottom: "4px" }}>Mahavir Tracking ID / Consignment No *</label>
-                                <input
-                                  type="text"
-                                  required
-                                  value={draft.trackingNumber}
-                                  placeholder="e.g. MHV123456789"
-                                  onChange={(e) => setDrafts((curr) => ({ ...curr, [order.id]: { ...draft, trackingNumber: e.target.value } }))}
-                                  style={{ width: "100%", height: "36px", padding: "0 10px", fontSize: "12px", border: "1px solid #c2d4bc", borderRadius: "3px", fontWeight: 600 }}
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                style={{ height: "36px", display: "inline-flex", alignItems: "center", gap: "6px", background: "#aa8050", color: "#fff", border: "none", padding: "0 16px", borderRadius: "3px", fontSize: "12px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
-                                onClick={() => void handleQuickStatusUpdate(order, { status: "shipped", tracking_carrier: draft.trackingCarrier || "Mahavir Express", tracking_number: draft.trackingNumber, tracking_url: draft.trackingUrl || "https://shreemahavircourier.com/" })}
-                                disabled={savingFulfillment === order.id || !draft.trackingNumber.trim()}
-                              >
-                                <Truck size={14} />
-                                {savingFulfillment === order.id ? "Saving…" : "Dispatch via Mahavir Express"}
-                              </button>
-                            </div>
-                          </div>
-                        )}
 
-                        {/* 3. In Transit (Status: shipped) */}
-                        {order.fulfillment.status === "shipped" && (
-                          <div style={{ marginTop: "14px", padding: "14px", background: "#f8f9fa", border: "1px solid #dee2e6", borderRadius: "4px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
-                            <div>
-                              <strong style={{ display: "flex", alignItems: "center", gap: "6px", color: "#1f1a14", fontSize: "13px" }}>
-                                <Truck size={14} color="#aa8050" /> In Transit · Mahavir Express Delivery
-                              </strong>
-                              <span style={{ fontSize: "11px", color: "#665f57" }}>
-                                Courier: <strong>{order.fulfillment.tracking_carrier || "Mahavir Express"}</strong> · Consignment ID: <code style={{ fontFamily: "var(--font-mono, monospace)", background: "#eee", padding: "1px 6px", borderRadius: "3px", fontWeight: 700 }}>{order.fulfillment.tracking_number}</code>
-                                <a href={order.fulfillment.tracking_url || "https://shreemahavircourier.com/"} target="_blank" rel="noreferrer" style={{ marginLeft: "8px", color: "#aa8050", textDecoration: "underline" }}>
-                                  Open Mahavir Portal ↗
-                                </a>
-                              </span>
+                              {mode === "courier" ? (
+                                <>
+                                  <p style={{ margin: "0 0 12px", fontSize: "11px", color: "#4f6848" }}>
+                                    Parcel ko Mahavir Express courier partner ko de kar unse mila hua Tracking / Consignment Number yahan enter karein — website automatically track karti rahegi:
+                                  </p>
+                                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr auto", gap: "10px", alignItems: "flex-end" }}>
+                                    <div>
+                                      <label style={{ display: "block", fontSize: "10px", fontWeight: 600, color: "#4d5b48", marginBottom: "4px" }}>Logistics Partner</label>
+                                      <input
+                                        type="text"
+                                        value={draft.trackingCarrier || DEFAULT_COURIER}
+                                        onChange={(e) => setDrafts((curr) => ({ ...curr, [order.id]: { ...draft, trackingCarrier: e.target.value } }))}
+                                        style={{ width: "100%", height: "36px", padding: "0 10px", fontSize: "12px", border: "1px solid #c2d4bc", borderRadius: "3px" }}
+                                      />
+                                    </div>
+                                    <div>
+                                      <label style={{ display: "block", fontSize: "10px", fontWeight: 600, color: "#4d5b48", marginBottom: "4px" }}>Mahavir Tracking ID / Consignment No *</label>
+                                      <input
+                                        type="text"
+                                        required
+                                        value={draft.trackingNumber}
+                                        placeholder="e.g. MHV123456789"
+                                        onChange={(e) => setDrafts((curr) => ({ ...curr, [order.id]: { ...draft, trackingNumber: e.target.value } }))}
+                                        style={{ width: "100%", height: "36px", padding: "0 10px", fontSize: "12px", border: "1px solid #c2d4bc", borderRadius: "3px", fontWeight: 600 }}
+                                      />
+                                    </div>
+                                    <button
+                                      type="button"
+                                      style={{ height: "36px", display: "inline-flex", alignItems: "center", gap: "6px", background: "#aa8050", color: "#fff", border: "none", padding: "0 16px", borderRadius: "3px", fontSize: "12px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
+                                      onClick={() => void handleQuickStatusUpdate(order, { status: "shipped", deliveryMode: "courier", tracking_carrier: draft.trackingCarrier || DEFAULT_COURIER, tracking_number: draft.trackingNumber, tracking_url: draft.trackingUrl || MAHAVIR_TRACKING_PORTAL })}
+                                      disabled={savingFulfillment === order.id || !draft.trackingNumber.trim()}
+                                    >
+                                      <Truck size={14} />
+                                      {savingFulfillment === order.id ? "Saving…" : "Dispatch via Mahavir Express"}
+                                    </button>
+                                  </div>
+                                </>
+                              ) : (
+                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", padding: "10px 12px", background: "#fffdf8", border: "1px dashed #d7c3a6", borderRadius: "4px" }}>
+                                  <div style={{ flex: "1 1 260px" }}>
+                                    <strong style={{ display: "block", fontSize: "12px", color: "#6b4a26" }}>
+                                      Self / Hand-to-Hand Delivery (Tracking ID zaroori nahi)
+                                    </strong>
+                                    <p style={{ margin: "3px 0 0", fontSize: "11px", color: "#6a5f53" }}>
+                                      Agar aap khud dene ja rahe hain to &quot;Out for Hand Delivery&quot; karein, ya customer ko de chuke hain to seedha &quot;Mark Delivered&quot; dabayein.
+                                    </p>
+                                  </div>
+                                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                                    <button
+                                      type="button"
+                                      style={{ height: "36px", display: "inline-flex", alignItems: "center", gap: "6px", background: "#aa8050", color: "#fff", border: "none", padding: "0 14px", borderRadius: "3px", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
+                                      onClick={() => void handleQuickStatusUpdate(order, { status: "shipped", deliveryMode: "self" })}
+                                      disabled={savingFulfillment === order.id}
+                                    >
+                                      <Handshake size={14} />
+                                      {savingFulfillment === order.id ? "Saving…" : "Out for Hand Delivery"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      style={{ height: "36px", display: "inline-flex", alignItems: "center", gap: "6px", background: "#24662d", color: "#fff", border: "none", padding: "0 14px", borderRadius: "3px", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
+                                      onClick={() => void handleQuickStatusUpdate(order, { status: "delivered", deliveryMode: "self" })}
+                                      disabled={savingFulfillment === order.id}
+                                    >
+                                      <Check size={14} />
+                                      {savingFulfillment === order.id ? "Updating…" : "Mark Hand-Delivered"}
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
                             </div>
-                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                              <button
-                                type="button"
-                                style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "#f1ede6", color: "#634d38", border: "1px solid #d4c5b3", padding: "8px 12px", borderRadius: "3px", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
-                                onClick={() => void handleSyncTracking(order)}
-                                disabled={savingFulfillment === order.id}
-                                title="Check Mahavir Express tracking and update status"
-                              >
-                                🔍 {savingFulfillment === order.id ? "Checking…" : "Sync Live Tracking"}
-                              </button>
-                              <button
-                                type="button"
-                                style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "#24662d", color: "#fff", border: "none", padding: "8px 14px", borderRadius: "3px", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
-                                onClick={() => void handleQuickStatusUpdate(order, { status: "delivered" })}
-                                disabled={savingFulfillment === order.id}
-                              >
-                                <Check size={14} />
-                                {savingFulfillment === order.id ? "Updating…" : "Mark Delivered"}
-                              </button>
+                          );
+                        })()}
+
+                        {/* 3. In Transit OR Out for Hand Delivery (Status: shipped) */}
+                        {order.fulfillment.status === "shipped" && (() => {
+                          const isSelf = isSelfDeliveryCarrier(order.fulfillment.tracking_carrier);
+                          return (
+                            <div style={{ marginTop: "14px", padding: "14px", background: isSelf ? "#fdf8ef" : "#f8f9fa", border: `1px solid ${isSelf ? "#e8d6b8" : "#dee2e6"}`, borderRadius: "4px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
+                              <div>
+                                {isSelf ? (
+                                  <>
+                                    <strong style={{ display: "flex", alignItems: "center", gap: "6px", color: "#7a5329", fontSize: "13px" }}>
+                                      <Handshake size={14} color="#aa8050" /> Out for Hand-to-Hand Delivery · Self Delivery (No Tracking ID)
+                                    </strong>
+                                    <span style={{ fontSize: "11px", color: "#6d5f4f" }}>
+                                      Parcel hand-to-hand delivery ke liye nikla hai. Customer ko dene ke baad &quot;Confirm Delivered&quot; button dabayein.
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <strong style={{ display: "flex", alignItems: "center", gap: "6px", color: "#1f1a14", fontSize: "13px" }}>
+                                      <Truck size={14} color="#aa8050" /> In Transit · {order.fulfillment.tracking_carrier || DEFAULT_COURIER}
+                                    </strong>
+                                    <span style={{ fontSize: "11px", color: "#665f57" }}>
+                                      Courier: <strong>{order.fulfillment.tracking_carrier || DEFAULT_COURIER}</strong> · Consignment ID: <code style={{ fontFamily: "var(--font-mono, monospace)", background: "#eee", padding: "1px 6px", borderRadius: "3px", fontWeight: 700 }}>{order.fulfillment.tracking_number}</code>
+                                      <a href={order.fulfillment.tracking_url || MAHAVIR_TRACKING_PORTAL} target="_blank" rel="noreferrer" style={{ marginLeft: "8px", color: "#aa8050", textDecoration: "underline" }}>
+                                        Open Mahavir Portal ↗
+                                      </a>
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                {!isSelf && (
+                                  <button
+                                    type="button"
+                                    style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "#f1ede6", color: "#634d38", border: "1px solid #d4c5b3", padding: "8px 12px", borderRadius: "3px", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
+                                    onClick={() => void handleSyncTracking(order)}
+                                    disabled={savingFulfillment === order.id}
+                                    title="Check Mahavir Express tracking and update status"
+                                  >
+                                    🔍 {savingFulfillment === order.id ? "Checking…" : "Sync Live Tracking"}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "#24662d", color: "#fff", border: "none", padding: "8px 14px", borderRadius: "3px", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
+                                  onClick={() => void handleQuickStatusUpdate(order, { status: "delivered", deliveryMode: isSelf ? "self" : "courier" })}
+                                  disabled={savingFulfillment === order.id}
+                                >
+                                  <Check size={14} />
+                                  {savingFulfillment === order.id ? "Updating…" : isSelf ? "Confirm Delivered (Handed Over)" : "Mark Delivered"}
+                                </button>
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          );
+                        })()}
 
                         {/* 4. Delivered (Status: delivered) */}
                         {order.fulfillment.status === "delivered" && (
-                          <div style={{ marginTop: "10px", padding: "8px 12px", background: "#eef6ea", borderRadius: "3px", color: "#2f5c24", fontSize: "12px", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px" }}>
-                            <Check size={14} /> Parcel delivered to customer. Customer review enabled.
+                          <div style={{ marginTop: "10px", padding: "8px 12px", background: "#eef6ea", borderRadius: "3px", color: "#2f5c24", fontSize: "12px", fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "6px" }}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                              <Check size={14} />
+                              {isSelfDeliveryCarrier(order.fulfillment.tracking_carrier)
+                                ? "Hand-Delivered directly (Self Delivery). Customer review enabled."
+                                : `Delivered via ${order.fulfillment.tracking_carrier || DEFAULT_COURIER}${order.fulfillment.tracking_number ? ` (ID: ${order.fulfillment.tracking_number})` : ""}. Customer review enabled.`}
+                            </span>
                           </div>
                         )}
                       </article>

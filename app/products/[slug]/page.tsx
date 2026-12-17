@@ -9,9 +9,8 @@ import ProductPurchasePanel from "@/components/product-purchase-panel";
 import ProductLuxuryDetails from "@/components/product-luxury-details";
 import ProductGallery from "@/components/product-gallery";
 import SiteFooter from "@/components/site-footer";
-import { getProducts } from "@/lib/catalog";
+import { getProductReviews, getProducts } from "@/lib/catalog";
 import { canonicalUrl, metaDescription, noIndexMetadata } from "@/lib/seo";
-import { createAdminSupabase } from "@/lib/supabase/admin";
 
 export const revalidate = 60;
 
@@ -50,41 +49,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   if (!product) notFound();
   const productUrl = canonicalUrl(`/products/${product.slug}`);
 
-  // Fetch verified reviews for this fragrance from Supabase
-  let verifiedReviews: Array<{
-    id?: string;
-    author: string;
-    rating: number;
-    date: string;
-    title: string;
-    body: string;
-    location: string;
-  }> = [];
-
-  try {
-    const supabase = createAdminSupabase();
-    const { data: dbReviews } = await supabase
-      .from("product_reviews")
-      .select("id, customer_name, location, rating, title, comment, created_at")
-      .eq("status", "approved")
-      .or(`product_id.eq.${product.id},product_slug.eq.${product.slug},product_name.ilike.%${product.name}%`)
-      .order("created_at", { ascending: false })
-      .limit(25);
-
-    if (dbReviews && dbReviews.length > 0) {
-      verifiedReviews = dbReviews.map((r: Record<string, unknown>) => ({
-        id: r.id as string | undefined,
-        author: (r.customer_name as string) || "Verified Customer",
-        rating: (r.rating as number) || 5,
-        date: new Date(r.created_at as string).toLocaleDateString("en-IN", { dateStyle: "medium" }),
-        title: (r.title as string) || "Exceptional luxury fragrance",
-        body: (r.comment as string) || "",
-        location: (r.location as string) || "India",
-      }));
-    }
-  } catch {
-    // Graceful fallback if table is newly initializing
-  }
+  // Fetch cached verified reviews for this fragrance from Supabase
+  const verifiedReviews = await getProductReviews(product.id, product.slug, product.name);
 
   return (
     <main className="detail-page detail-page-luxe">
