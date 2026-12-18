@@ -536,15 +536,15 @@ export default function CustomerAccount({ email }: { email: string }) {
   const faqs = [
     {
       q: "How long does standard delivery take?",
-      a: "All Flovexa orders are dispatched within 24 hours from our luxury fragrance atelier. Standard metro delivery arrives in 2-3 business days, and rest of India takes 3-5 business days via BlueDart & Delhivery Express.",
+      a: "Confirmed Flovexa orders are packed and dispatched within 24–48 business hours from our Surat atelier. Pan-India orders ship via Mahavir Express (typically 2–5 business days), while eligible nearby Surat orders can also be delivered directly hand-to-hand.",
     },
     {
       q: "Are Flovexa perfumes 100% genuine and original?",
-      a: "Yes. Every perfume is formulated, batch-tested, and matured in certified artisanal laboratories using pure French essential oils and natural extracts with IFRA compliance.",
+      a: "Yes. Every Eau de Parfum and concentrated fragrance oil is formulated, batch-tested, and bottled at our Flovexa atelier using fine European essential oils and aromatic extracts.",
     },
     {
-      q: "What is your return & replacement policy?",
-      a: "We offer hassle-free 7-day replacements for any items that arrive broken, leaking, or damaged in transit. You can initiate a replacement right from the 'My Orders' tab above.",
+      q: "What is your cancellation & transit damage policy?",
+      a: "Orders can be cancelled directly from 'My Orders' within 24 hours of placement before dispatch. Once dispatched or delivered, perfumes follow a strict no-return policy for hygiene; however, if a bottle arrives damaged or leaking in transit, notify our concierge within 24 hours of delivery with parcel photos for an immediate replacement.",
     },
   ];
 

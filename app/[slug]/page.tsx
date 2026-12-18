@@ -4,12 +4,36 @@ import { notFound } from "next/navigation";
 import { canonicalUrl, noIndexMetadata } from "@/lib/seo";
 
 const pages = {
-  shipping: { title: "Shipping & delivery", label: "DELIVERY" },
-  returns: { title: "Returns & refunds", label: "ORDER CARE" },
-  contact: { title: "Contact us", label: "WE’RE HERE TO HELP" },
-  privacy: { title: "Privacy policy", label: "YOUR PRIVACY" },
-  terms: { title: "Terms of service", label: "THE DETAILS" },
-  about: { title: "Our story", label: "FLOVEXA PERFUMES" },
+  shipping: {
+    title: "Shipping & delivery",
+    label: "DELIVERY",
+    description: "Pan-India insured shipping via Mahavir Express and local hand-to-hand delivery from Flovexa Perfumes, Surat.",
+  },
+  returns: {
+    title: "Returns & refunds",
+    label: "ORDER CARE",
+    description: "24-hour order cancellation window, strict no-return fragrance policy, and 24-hour transit damage protection.",
+  },
+  contact: {
+    title: "Contact us",
+    label: "WE’RE HERE TO HELP",
+    description: "Reach Flovexa Perfumes concierge in Surat (+91 96627 65757 · flovexaenterprises@gmail.com).",
+  },
+  privacy: {
+    title: "Privacy policy",
+    label: "YOUR PRIVACY",
+    description: "How Flovexa Perfumes protects your personal contact, delivery address, and Razorpay payment information.",
+  },
+  terms: {
+    title: "Terms of service",
+    label: "THE DETAILS",
+    description: "Terms of service for ordering luxury perfumes and fragrance oils from Flovexa Perfumes.",
+  },
+  about: {
+    title: "Our story",
+    label: "FLOVEXA PERFUMES",
+    description: "Discover Flovexa® Parfum — luxury Eau de Parfums and pure concentrated fragrance oils crafted in Surat, India.",
+  },
 } as const;
 
 type PageSlug = keyof typeof pages;
@@ -23,9 +47,10 @@ export function generateMetadata({ params }: { params: Promise<{ slug: string }>
     if (!(slug in pages)) return noIndexMetadata("Page not found", true);
     const page = pages[slug as PageSlug];
     return {
-      ...noIndexMetadata(page.title, true),
-      description: `${page.title} information for Flovexa Perfumes is being prepared.`,
+      title: page.title,
+      description: page.description,
       alternates: { canonical: canonicalUrl(`/${slug}`) },
+      robots: { index: true, follow: true },
     };
   });
 }
@@ -150,11 +175,98 @@ export default async function InformationPage({ params }: { params: Promise<{ sl
             </div>
           </div>
         </div>
+      ) : slug === "shipping" ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "16px", lineHeight: "1.8", color: "#50473e", fontSize: "12.5px" }}>
+          <p>
+            <strong>1. Dispatch Timeline:</strong>
+            <br />
+            Every confirmed prepaid order is carefully hand-packed at our Surat atelier (Surat, Gujarat – 395006) in protective tamper-evident luxury packaging and dispatched within <strong>24–48 business hours</strong>.
+          </p>
+          <p>
+            <strong>2. Pan-India Courier Partner (Mahavir Express):</strong>
+            <br />
+            Outstation orders across India are shipped via <strong>Mahavir Express</strong>. Once dispatched, your consignment tracking ID is shared by email and updated live in your <Link href="/account" style={{ color: "#8a6639", textDecoration: "underline" }}>Customer Account</Link> and <Link href="/orders" style={{ color: "#8a6639", textDecoration: "underline" }}>Order Tracking</Link> page. Estimated delivery is <strong>2–5 business days</strong> depending on destination pin code.
+          </p>
+          <p>
+            <strong>3. Local Hand-to-Hand Delivery (Surat):</strong>
+            <br />
+            Eligible nearby orders within Surat may be delivered directly hand-to-hand by our team without requiring a courier tracking number, and confirmed as delivered once handed over.
+          </p>
+          <p>
+            <strong>4. Consolidated Combo Packaging:</strong>
+            <br />
+            Multi-bottle orders are packed together in a single insured presentation parcel to prevent transit breakage.
+          </p>
+        </div>
+      ) : slug === "privacy" ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "16px", lineHeight: "1.8", color: "#50473e", fontSize: "12.5px" }}>
+          <p>
+            <strong>1. Information We Collect:</strong>
+            <br />
+            When you create an account or place an order on Flovexa, we collect your name, email address, phone number, and delivery address solely to process orders, arrange courier/hand delivery, and provide order support.
+          </p>
+          <p>
+            <strong>2. Payment Security (Razorpay):</strong>
+            <br />
+            All online payments are processed securely through <strong>Razorpay</strong>. Flovexa never stores your card numbers, CVV, netbanking credentials, or UPI PINs on our servers.
+          </p>
+          <p>
+            <strong>3. Data Sharing &amp; Storage:</strong>
+            <br />
+            Your shipping details are shared only with our delivery partner (such as Mahavir Express) to complete your delivery. We never sell or rent customer data to third parties.
+          </p>
+          <p>
+            <strong>4. Contact for Privacy Requests:</strong>
+            <br />
+            To update or request deletion of your account information, write to <a href="mailto:flovexaenterprises@gmail.com" style={{ color: "#8a6639", textDecoration: "underline" }}>flovexaenterprises@gmail.com</a> or call <a href="tel:+919662765757" style={{ color: "#8a6639", textDecoration: "underline" }}>+91 96627 65757</a>.
+          </p>
+        </div>
+      ) : slug === "terms" ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "16px", lineHeight: "1.8", color: "#50473e", fontSize: "12.5px" }}>
+          <p>
+            <strong>1. Online Prepaid Orders Only:</strong>
+            <br />
+            Flovexa accepts confirmed prepaid online payments via Razorpay (UPI, cards, netbanking). Cash on Delivery (COD) is currently not offered. Prices displayed are in Indian Rupees (INR) and inclusive of applicable GST unless stated otherwise at checkout.
+          </p>
+          <p>
+            <strong>2. Order Acceptance &amp; Cancellations:</strong>
+            <br />
+            Orders may be cancelled within <strong>24 hours</strong> of placement prior to dispatch from your <Link href="/account" style={{ color: "#8a6639", textDecoration: "underline" }}>Customer Account</Link>. Once packed or handed over for delivery, orders cannot be cancelled.
+          </p>
+          <p>
+            <strong>3. Returns &amp; Transit Damage:</strong>
+            <br />
+            Due to fragrance hygiene and sealed-flacon standards, all fine fragrance sales are final once dispatched. In case of transit glass breakage or leakage, share parcel photos within 24 hours of delivery with our concierge at <a href="mailto:flovexaenterprises@gmail.com" style={{ color: "#8a6639", textDecoration: "underline" }}>flovexaenterprises@gmail.com</a> or WhatsApp <a href="https://wa.me/919662765757" target="_blank" rel="noreferrer" style={{ color: "#8a6639", textDecoration: "underline" }}>+91 96627 65757</a> for a replacement.
+          </p>
+          <p>
+            <strong>4. Governing Law:</strong>
+            <br />
+            Operated by <strong>FLOVEXA® PARFUM</strong> (21, Ramdev Row-House Shopping, Opp. Shivdhara Society, Rajmandir Road, Surat – 395006, Gujarat, India). All disputes are subject to Surat, Gujarat jurisdiction.
+          </p>
+        </div>
       ) : (
-        <>
-          <p>This information is being prepared for the Flovexa Perfumes launch. Please check back before placing an order.</p>
-          <p>Online orders are not being accepted until the store’s delivery, customer care, and applicable policy details have been published.</p>
-        </>
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "16px", lineHeight: "1.8", color: "#50473e", fontSize: "12.5px" }}>
+          <p>
+            <strong>FLOVEXA® PARFUM — SCENTS THAT STAY:</strong>
+            <br />
+            Crafted in Surat, Gujarat, Flovexa composes artisanal Eau de Parfums and 100% pure concentrated fragrance oils formulated with fine European extracts for enduring sillage in Indian weather.
+          </p>
+          <p>
+            <strong>Our Craft &amp; Promise:</strong>
+            <br />
+            Every flacon is bottled with care at our Surat atelier (21, Ramdev Row-House Shopping, Opp. Shivdhara Society, Rajmandir Road, Surat – 395006), packed in signature presentation boxes, and delivered across India with insured tracking.
+          </p>
+          <p>
+            Explore our latest collection or reach our fragrance concierge on WhatsApp at{" "}
+            <a href="https://wa.me/919662765757" target="_blank" rel="noreferrer" style={{ color: "#8a6639", textDecoration: "underline" }}>
+              +91 96627 65757
+            </a>{" "}
+            or Instagram{" "}
+            <a href="https://www.instagram.com/flovexa_perfume" target="_blank" rel="noreferrer" style={{ color: "#8a6639", textDecoration: "underline" }}>
+              @flovexa_perfume
+            </a>.
+          </p>
+        </div>
       )}
       <div style={{ marginTop: "24px" }}>
         <Link className="primary-button" href="/store">Return to the collection</Link>

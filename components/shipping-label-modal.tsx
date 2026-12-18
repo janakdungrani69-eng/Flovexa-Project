@@ -52,7 +52,7 @@ function getOrderDetails(order: ShippingLabelOrder, fallbackCustomerName?: strin
     line2: "",
     city: "Surat",
     state: "Gujarat",
-    pincode: "395011",
+    pincode: "395006",
     country: "India",
   };
   const orderDateFormatted = new Date(order.created_at).toLocaleDateString("en-IN", {

@@ -27,7 +27,7 @@ export default function SiteFooter({
               <MapPin size={13} className="f-icon-svg" />
               <span className="f-addr-text">
                 21, Ramdev Row-House Shopping, Opp. Shivdhara Society,<br className="f-addr-br" />
-                Rajmandir Rd, <span className="no-orphan">Surat – 395011</span>
+                Rajmandir Rd, <span className="no-orphan">Surat – 395006</span>
               </span>
             </div>
             <div className="footer-contact-item">
@@ -128,7 +128,7 @@ export default function SiteFooter({
       <div className="footer-bottom">
         <span>© {new Date().getFullYear()} FLOVEXA® PARFUM</span>
         <span className="footer-thankyou">T H A N K &nbsp; Y O U</span>
-        <span>SURAT, GUJARAT · 395011 · INDIA</span>
+        <span>SURAT, GUJARAT · 395006 · INDIA</span>
       </div>
     </footer>
   );
