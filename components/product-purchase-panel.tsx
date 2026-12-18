@@ -243,7 +243,7 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
       {/* 4. Dynamic Size Variations */}
       {variants.length > 1 ? (
         <div className="purchase-size-section">
-          <div className="purchase-size-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div className="purchase-size-label" style={{ display: "flex", justifyContent: "flex-start", alignItems: "center", gap: "10px" }}>
             <span>Choose Bottle Size:</span>
             <strong style={{ color: "var(--accent, #aa8050)", fontSize: "14px" }}>{selectedVariant.size}</strong>
           </div>
@@ -313,7 +313,7 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
         </div>
       ) : (
         <div className="purchase-size-section" style={{ margin: "14px 0 6px" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", gap: "10px" }}>
             <span style={{ fontSize: "13px", color: "#6b5d4f", fontWeight: 600 }}>Bottle Size:</span>
             <span
               style={{
