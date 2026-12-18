@@ -64,24 +64,23 @@ export default function SiteFooter({
             href="/store#collection"
             onClick={() => onSelectCategory?.("Scents")}
           >
-            Artisanal Perfumes &amp; Scents
+            Perfumes
           </Link>
           <Link
             href="/store#collection"
             onClick={() => onSelectCategory?.("Fragrance Oils")}
           >
-            Fragrance Oils &amp; Attars
+            Fragrance Oils
           </Link>
-          <Link href="/orders">Track your order</Link>
-          <Link href="/account">Customer account</Link>
+          <Link href="/about">Our story</Link>
         </div>
 
         {/* 3. Care & Policies */}
         <div className="footer-column">
           <span>HELP &amp; POLICIES</span>
+          <Link href="/orders">Track your order</Link>
           <Link href="/shipping">Shipping &amp; delivery</Link>
-          <Link href="/returns">Returns &amp; refunds (24h)</Link>
-          <Link href="/contact">Contact concierge</Link>
+          <Link href="/returns">Cancellations &amp; returns</Link>
           <Link href="/privacy">Privacy policy</Link>
           <Link href="/terms">Terms of service</Link>
         </div>
