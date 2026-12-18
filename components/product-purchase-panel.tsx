@@ -137,11 +137,6 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
     }).format(pricePaise / 100).replace("₹", "Rs. ");
   }, [pricePaise]);
 
-  // EMI amount (quarter of price)
-  const emiAmount = useMemo(() => {
-    return Math.round(pricePaise / 100 / 4);
-  }, [pricePaise]);
-
   useEffect(() => {
     router.prefetch("/checkout");
   }, [router]);
@@ -346,20 +341,7 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
         )}
       </div>
 
-      {/* 6. EMI / Pay Later Banner */}
-      <div className="purchase-emi-banner">
-        <span className="purchase-new-tag">NEW</span>
-        <div className="purchase-emi-text">
-          or Pay <strong className="emi-green">₹{emiAmount} now</strong> &amp; rest later at<br />
-          <strong>0% EMI</strong> on <span className="upi-logo-text">UPI</span> via <span className="mop-logo-text">PAY LATER</span>
-        </div>
-        <div className="purchase-snapmint-btn">
-          <span>BUY ON EMI</span>
-          <small>By snapmint</small>
-        </div>
-      </div>
-
-      {/* 7. Exclusive Complimentary 10ml Perfume Gift Offer */}
+      {/* 6. Exclusive Complimentary 10ml Perfume Gift Offer */}
       <div className="purchase-cross-sell">
         <div className="purchase-gift-header">
           <h4 className="purchase-cross-sell-title">Claim Free 10ml Luxury Perfume</h4>
