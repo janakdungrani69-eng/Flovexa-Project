@@ -9554,30 +9554,32 @@ html, body {
    ======================================================== */
 .floating-wa-container {
   position: fixed;
-  bottom: 24px;
-  right: 24px;
-  z-index: 999;
+  bottom: 20px;
+  right: 20px;
+  z-index: 55;
 }
 
 .floating-wa-btn {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 18px;
-  background: linear-gradient(135deg, #128c7e 0%, #075e54 100%);
-  color: #ffffff !important;
-  text-decoration: none !important;
-  border-radius: 9999px;
-  box-shadow: 0 4px 18px rgba(7, 94, 84, 0.4), 0 2px 6px rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  background: #1f1a14;
+  color: #f7f4ee !important;
+  text-decoration: none !important;
+  border-radius: 50%;
+  box-shadow: 0 6px 20px rgba(20, 17, 13, 0.28);
+  border: 1px solid rgba(170, 128, 80, 0.55);
+  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .floating-wa-btn:hover {
-  transform: translateY(-3px) scale(1.02);
-  box-shadow: 0 8px 24px rgba(7, 94, 84, 0.55), 0 3px 8px rgba(0, 0, 0, 0.25);
-  background: linear-gradient(135deg, #25d366 0%, #128c7e 100%);
+  transform: translateY(-2px);
+  background: #14532d;
+  border-color: #25d366;
+  box-shadow: 0 10px 26px rgba(20, 83, 45, 0.35);
 }
 
 .floating-wa-icon {
@@ -9586,37 +9588,39 @@ html, body {
 }
 
 .floating-wa-label {
-  font-size: 13px;
-  font-weight: 700;
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%) translateX(6px);
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: #1f1a14;
+  color: #f7f4ee;
+  border: 1px solid rgba(170, 128, 80, 0.45);
+  font-size: 11.5px;
+  font-weight: 600;
   letter-spacing: 0.02em;
   white-space: nowrap;
-  color: #ffffff;
-}
-
-.floating-wa-pulse {
-  position: absolute;
-  inset: -3px;
-  border-radius: 9999px;
-  border: 2px solid #25d366;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
   opacity: 0;
-  animation: wa-pulse 3s infinite;
   pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
 }
 
-@keyframes wa-pulse {
-  0% { transform: scale(0.95); opacity: 0.8; }
-  50% { transform: scale(1.15); opacity: 0; }
-  100% { transform: scale(1.15); opacity: 0; }
+.floating-wa-btn:hover .floating-wa-label,
+.floating-wa-btn:focus-visible .floating-wa-label {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .floating-wa-container {
-    bottom: 80px;
-    right: 16px;
+    bottom: 78px;
+    right: 14px;
   }
   .floating-wa-btn {
-    padding: 12px;
-    border-radius: 50%;
+    width: 44px;
+    height: 44px;
   }
   .floating-wa-label {
     display: none;
