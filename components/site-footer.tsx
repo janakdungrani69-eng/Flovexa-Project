@@ -56,21 +56,15 @@ export default function SiteFooter({
           <span>COLLECTION</span>
           <Link
             href="/store#collection"
-            onClick={() => onSelectCategory?.("All scents")}
+            onClick={() => onSelectCategory?.("All perfumes")}
           >
-            Shop all
+            Shop all perfumes
           </Link>
           <Link
             href="/store#collection"
-            onClick={() => onSelectCategory?.("Scents")}
+            onClick={() => onSelectCategory?.("All perfumes")}
           >
-            Perfumes
-          </Link>
-          <Link
-            href="/store#collection"
-            onClick={() => onSelectCategory?.("Fragrance Oils")}
-          >
-            Fragrance Oils
+            Signature Eau de Parfum
           </Link>
           <Link href="/about">Our story</Link>
         </div>

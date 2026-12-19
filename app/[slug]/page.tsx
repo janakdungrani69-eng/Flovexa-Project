@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import AtelierBrandLink from "@/components/atelier-brand-link";
 import { canonicalUrl, noIndexMetadata } from "@/lib/seo";
 
 const pages = {
@@ -27,12 +28,12 @@ const pages = {
   terms: {
     title: "Terms of service",
     label: "THE DETAILS",
-    description: "Terms of service for ordering luxury perfumes and fragrance oils from Flovexa Perfumes.",
+    description: "Terms of service for ordering luxury Eau de Parfums from Flovexa Perfumes.",
   },
   about: {
     title: "Our story",
     label: "FLOVEXA PERFUMES",
-    description: "Discover Flovexa® Parfum — luxury Eau de Parfums and pure concentrated fragrance oils crafted in Surat, India.",
+    description: "Discover Flovexa® Parfum — luxury Eau de Parfums crafted in Surat, India.",
   },
 } as const;
 
@@ -61,7 +62,7 @@ export default async function InformationPage({ params }: { params: Promise<{ sl
   const page = pages[slug as PageSlug];
 
   return <main className="orders-page">
-    <header className="checkout-header"><Link href="/store" className="checkout-back">← Back to Flovexa</Link><Link href="/store" className="wordmark">FLOVEXA<span>PERFUMES</span></Link><span className="secure-label">INFORMATION</span></header>
+    <header className="checkout-header"><Link href="/store" className="checkout-back">← Back to Flovexa</Link><AtelierBrandLink href="/store" /><span className="secure-label">INFORMATION</span></header>
     <section className="orders-content">
       <span className="eyebrow">{page.label}</span>
       <h1>{page.title}</h1>
@@ -75,7 +76,7 @@ export default async function InformationPage({ params }: { params: Promise<{ sl
           <p>
             <strong>2. Strict No-Return Policy:</strong>
             <br />
-            Due to the intimate personal nature of fine fragrance extracts, attars, and sealed crystal flacons, Flovexa Perfumes maintains a strict <strong>No-Return Policy</strong> once an order has been dispatched or delivered. We do not accept returns or exchanges.
+            Due to the intimate personal nature of fine perfumes and sealed crystal flacons, Flovexa Perfumes maintains a strict <strong>No-Return Policy</strong> once an order has been dispatched or delivered. We do not accept returns or exchanges.
           </p>
           <p>
             <strong>3. Transit Protection &amp; Broken Seal Claims:</strong>
@@ -249,7 +250,7 @@ export default async function InformationPage({ params }: { params: Promise<{ sl
           <p>
             <strong>FLOVEXA® PARFUM — SCENTS THAT STAY:</strong>
             <br />
-            Crafted in Surat, Gujarat, Flovexa composes artisanal Eau de Parfums and 100% pure concentrated fragrance oils formulated with fine European extracts for enduring sillage in Indian weather.
+            Crafted in Surat, Gujarat, Flovexa composes artisanal Eau de Parfums formulated with fine European extracts for enduring sillage in Indian weather.
           </p>
           <p>
             <strong>Our Craft &amp; Promise:</strong>

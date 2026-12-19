@@ -16,8 +16,8 @@ export default function StoryExperienceCard({ products }: StoryExperienceCardPro
   const [activeTab, setActiveTab] = useState<ExperienceTab>("layering");
   const [selectedMood, setSelectedMood] = useState<"warm" | "fresh" | "royal">("warm");
 
-  const oilProduct = products.find((p) => p.category === "Fragrance" || p.concentration.toLowerCase().includes("oil")) ?? products[0];
-  const edpProduct = products.find((p) => p.category === "Perfume" || p.concentration.toLowerCase().includes("parfum")) ?? products[0];
+  const basePerfume = products[0];
+  const signaturePerfume = products[1] ?? products[0];
 
   const moodProductMap = {
     warm: products[0],
@@ -39,7 +39,7 @@ export default function StoryExperienceCard({ products }: StoryExperienceCardPro
           onClick={() => setActiveTab("layering")}
         >
           <Layers size={13} strokeWidth={1.8} />
-          <span>Layering Secret</span>
+          <span>Perfume Ritual</span>
         </button>
         <button
           type="button"
@@ -63,52 +63,52 @@ export default function StoryExperienceCard({ products }: StoryExperienceCardPro
         </button>
       </div>
 
-      {/* Tab 1: The Layering Ritual (Oil + Spray) */}
+      {/* Tab 1: The Signature Perfume Ritual */}
       {activeTab === "layering" && (
         <div className="experience-pane" key="layering">
           <div className="pane-header">
-            <span className="pane-tagline">✦ THE 16-HOUR EXTENDED SILLAGE RITUAL</span>
-            <h3>How to combine <em>Oil & Perfume</em></h3>
-            <p>Layering creates depth that a single spray cannot achieve alone.</p>
+            <span className="pane-tagline">✦ THE 12-HOUR EXTENDED SILLAGE RITUAL</span>
+            <h3>How to wear <em>Eau de Parfum</em></h3>
+            <p>A refined two-step application makes your perfume last from morning light to midnight.</p>
           </div>
 
           <div className="ritual-duo-grid">
-            {/* Step 1: Oil */}
+            {/* Step 1: Pulse Points */}
             <div className="ritual-step-card">
               <div className="ritual-step-number">STEP 01</div>
               <div className="ritual-step-visual">
-                {oilProduct?.imageUrl ? (
+                {basePerfume?.imageUrl ? (
                   <Image
-                    src={oilProduct.imageUrl}
-                    alt={oilProduct.name}
+                    src={basePerfume.imageUrl}
+                    alt={basePerfume.name}
                     width={180}
                     height={180}
                     className="ritual-bottle-img"
                     unoptimized
                   />
                 ) : (
-                  <div className="ritual-img-fallback">Oil</div>
+                  <div className="ritual-img-fallback">EDP</div>
                 )}
-                <span className="ritual-pill">Base Layer</span>
+                <span className="ritual-pill">Pulse Points</span>
               </div>
               <div className="ritual-step-body">
-                <h4>Pure Fragrance Oil</h4>
-                <p>Apply 2 drops on pulse points. Warm skin locks concentrated botanical oil for 12+ hours.</p>
+                <h4>Wrists &amp; Neck</h4>
+                <p>Apply 1-2 sprays on warm pulse points without rubbing. Skin heat gently unlocks top notes.</p>
                 <div className="ritual-feature">
                   <Check size={12} strokeWidth={2.2} />
-                  <span>0% Alcohol · Deep Skin Bond</span>
+                  <span>European Extracts · Deep Skin Bond</span>
                 </div>
               </div>
             </div>
 
-            {/* Step 2: Spray */}
+            {/* Step 2: Aura Trail */}
             <div className="ritual-step-card">
               <div className="ritual-step-number">STEP 02</div>
               <div className="ritual-step-visual">
-                {edpProduct?.imageUrl ? (
+                {signaturePerfume?.imageUrl ? (
                   <Image
-                    src={edpProduct.imageUrl}
-                    alt={edpProduct.name}
+                    src={signaturePerfume.imageUrl}
+                    alt={signaturePerfume.name}
                     width={180}
                     height={180}
                     className="ritual-bottle-img"
@@ -120,11 +120,11 @@ export default function StoryExperienceCard({ products }: StoryExperienceCardPro
                 <span className="ritual-pill">Aura Cloud</span>
               </div>
               <div className="ritual-step-body">
-                <h4>Eau de Parfum Mist</h4>
-                <p>Mist 2-3 clouds over collar & hair. Creates a magnetic 6-foot projection aura in the air.</p>
+                <h4>Collar &amp; Apparel Trail</h4>
+                <p>Mist 2 light sprays over collar &amp; shoulders. Creates a magnetic projection aura in the air.</p>
                 <div className="ritual-feature">
                   <Check size={12} strokeWidth={2.2} />
-                  <span>20% Extrait · Magnetic Trail</span>
+                  <span>Extrait Potency · Magnetic Trail</span>
                 </div>
               </div>
             </div>
@@ -158,7 +158,7 @@ export default function StoryExperienceCard({ products }: StoryExperienceCardPro
                   <span className="vial-index">0{idx + 1}</span>
                 </div>
                 <span className="vial-title">{p.name.split(" ")[0]}</span>
-                <small className="vial-cat">{p.category === "Fragrance" ? "Oil" : "EDP"}</small>
+                <small className="vial-cat">{p.concentration?.toLowerCase().includes("extrait") ? "Extrait" : "EDP"}</small>
               </div>
             ))}
           </div>

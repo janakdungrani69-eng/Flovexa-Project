@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import AtelierBrandLink from "@/components/atelier-brand-link";
 import {
   BadgeIndianRupee,
   Check,
@@ -40,6 +41,7 @@ import {
   Handshake,
 } from "lucide-react";
 import ShippingLabelModal, { type ShippingLabelOrder } from "@/components/shipping-label-modal";
+import SellerBanners from "@/components/seller-banners";
 import { generateDefaultSku } from "@/lib/products";
 import { downloadCsvFile, formatPhoneForExcel, formatDateForExcel } from "@/lib/excel-export";
 import { DEFAULT_COURIER, MAHAVIR_TRACKING_PORTAL, SELF_DELIVERY_CARRIER, isSelfDeliveryCarrier } from "@/lib/delivery";
@@ -216,7 +218,6 @@ const SUGGESTED_NOTES = [
 const CONCENTRATION_PRESETS = [
   "Eau de Parfum",
   "Extrait de Parfum",
-  "Concentrated Perfume Oil",
   "Eau de Toilette",
   "Body Mist",
 ];
@@ -249,7 +250,7 @@ export default function SellerDashboard({
   initialProducts: SellerProduct[];
   categories: string[];
 }) {
-  const [tab, setTab] = useState<"orders" | "products" | "returns" | "earnings" | "settings">("orders");
+  const [tab, setTab] = useState<"orders" | "products" | "banners" | "returns" | "earnings" | "settings">("orders");
   const [currentStoreName, setCurrentStoreName] = useState(initialStoreName);
   const [storeNameInput, setStoreNameInput] = useState(initialStoreName);
   const [savingStoreName, setSavingStoreName] = useState(false);
@@ -459,7 +460,7 @@ export default function SellerDashboard({
     const syncWithUrl = () => {
       const params = new URLSearchParams(window.location.search);
       const urlTab = params.get("tab");
-      if (urlTab && ["orders", "products", "returns", "earnings", "settings"].includes(urlTab)) {
+      if (urlTab && ["orders", "products", "banners", "returns", "earnings", "settings"].includes(urlTab)) {
         setTab(urlTab as any);
       }
       const action = params.get("action");
@@ -1411,6 +1412,7 @@ export default function SellerDashboard({
   const tabs = [
     { id: "orders" as const, label: "Customer Orders", icon: ClipboardList, count: orders.length },
     { id: "products" as const, label: "Catalogue & Products", icon: Package, count: products.length },
+    { id: "banners" as const, label: "Hero Banners", icon: ImageIcon },
     { id: "returns" as const, label: "Returns", icon: Undo2, count: returns.length },
     { id: "earnings" as const, label: "Gross Sales & Payouts", icon: BadgeIndianRupee },
     { id: "settings" as const, label: "Store Profile", icon: Settings },
@@ -1421,9 +1423,7 @@ export default function SellerDashboard({
       {/* Top Navbar */}
       <header className="admin-topbar">
         <div className="admin-topbar-brand-wrap">
-          <Link href="/store" className="wordmark">
-            FLOVEXA<span>PERFUMES</span>
-          </Link>
+          <AtelierBrandLink href="/store" />
           <span className="portal-badge portal-badge-seller">
             <Store size={12} /> SELLER CENTRAL · MERCHANT WORKSPACE
           </span>
@@ -1583,15 +1583,13 @@ export default function SellerDashboard({
                             value={form.category}
                             onChange={(e) => setForm((cur) => ({ ...cur, category: e.target.value }))}
                           >
-                            {categories.map((c) => (
-                              <option key={c} value={c}>
-                                {c === "Perfume"
-                                  ? "Perfumes (Eau de Parfum)"
-                                  : c === "Fragrance"
-                                  ? "Fragrance Oils (Attar)"
-                                  : c}
-                              </option>
-                            ))}
+                            {categories
+                              .filter((c) => !["fragrance", "fragrance oils", "oil", "oils", "attar"].includes(c.trim().toLowerCase()))
+                              .map((c) => (
+                                <option key={c} value={c}>
+                                  {c === "Perfume" ? "Perfumes (Eau de Parfum)" : c}
+                                </option>
+                              ))}
                           </select>
                         </div>
 
@@ -2032,29 +2030,17 @@ export default function SellerDashboard({
                       )}
                     </div>
 
-                    {/* CARD 4: Scent Notes & Auto-Write Story */}
+                    {/* CARD 4: Fragrance Story & Description */}
                     <div className="seller-card-section">
                       <div className="seller-card-head">
                         <div className="seller-card-icon"><Sparkles size={17} /></div>
                         <div>
-                          <h3>4. Olfactory Scent Notes & Fragrance Story</h3>
-                          <p>Pick luxury scent notes and write or auto-generate an evocative brand description.</p>
+                          <h3>4. Fragrance Story &amp; Description</h3>
+                          <p>Write or auto-generate an evocative brand description for your perfume.</p>
                         </div>
                       </div>
 
                       <div className="seller-form-group">
-                        <label>Olfactory Notes (Comma-separated) <span className="req">*</span></label>
-                        <input
-                          required
-                          maxLength={240}
-                          value={form.notes}
-                          placeholder="e.g. Bergamot, Kashmiri Saffron, Mysore Sandalwood, Warm Amber"
-                          onChange={(e) => setForm((cur) => ({ ...cur, notes: e.target.value }))}
-                        />
-                        <small>Enter fragrance opening, heart, and base notes separated by commas</small>
-                      </div>
-
-                      <div className="seller-form-group" style={{ marginTop: 16 }}>
                         <div className="seller-label-inline-action">
                           <label>Perfume Description & Story <span className="req">*</span></label>
                           <button
@@ -2265,6 +2251,8 @@ export default function SellerDashboard({
                         ? "Product Catalogue & Inventory"
                         : tab === "orders"
                         ? "Merchant Orders & Dispatch"
+                        : tab === "banners"
+                        ? "Hero Banners"
                         : tab === "returns"
                         ? "Customer Return Requests"
                         : tab === "earnings"
@@ -2276,6 +2264,8 @@ export default function SellerDashboard({
                         ? "Add, edit, manage stock, and toggle visibility for your luxury perfumes on Flovexa."
                         : tab === "orders"
                         ? "Track paid customer shipments, generate consolidated dispatch labels, and assign courier AWB tracking."
+                        : tab === "banners"
+                        ? "Upload rotating hero banner photos and set how long each banner displays on the storefront."
                         : tab === "returns"
                         ? "Review any return inquiries filed by fragrance customers."
                         : tab === "earnings"
@@ -3267,6 +3257,9 @@ export default function SellerDashboard({
               )}
             </section>
           )}
+
+          {/* 2.5. HERO BANNERS TAB */}
+          {tab === "banners" && <SellerBanners products={products} />}
 
           {/* 3. RETURNS TAB */}
           {tab === "returns" && (

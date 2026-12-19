@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ExternalLink, ShieldCheck, Store } from "lucide-react";
+import AtelierBrandLink from "@/components/atelier-brand-link";
 import AdminDashboard, { type AdminOrder, type AdminProduct, type AdminReturnRequest } from "@/components/admin-dashboard";
 import type { AdminCustomer, CustomerProductPurchase, CustomerOrderRecord, CustomerAddressRecord, AbandonedCartRecord } from "@/components/admin-customers";
 import type { AdminReportOrder } from "@/components/admin-reports";
@@ -37,7 +38,7 @@ export default async function AdminPage() {
   try {
     const supabase = createAdminSupabase();
 
-    const [productResult, orderResult, returnResult, reportResult, usersResult, couponResult, orderItemsResult, reviewsResult] =
+    const [productResult, orderResult, returnResult, usersResult, couponResult, orderItemsResult, reviewsResult] =
       await Promise.all([
         supabase
           .from("products")
@@ -54,12 +55,6 @@ export default async function AdminPage() {
           .select("id, order_id, user_id, reason, details, status, created_at")
           .order("created_at", { ascending: false })
           .limit(100),
-        supabase
-          .from("orders")
-          .select("email, total_paise, payment_status, created_at")
-          .neq("status", "pending_payment")
-          .order("created_at", { ascending: false })
-          .limit(1000),
         supabase.auth.admin.listUsers({ page: 1, perPage: 1000 }),
         supabase
           .from("discount_coupons")
@@ -192,7 +187,6 @@ export default async function AdminPage() {
       }) as unknown as AdminOrder[];
     }
 
-    reportOrders = reportResult.data ?? [];
     coupons = (couponResult.data ?? []) as AdminCoupon[];
 
     // 6. Sellers with Computed Products and Metrics
@@ -277,6 +271,28 @@ export default async function AdminPage() {
         const list = ordersByEmail.get(em) ?? [];
         list.push(ord);
         ordersByEmail.set(em, list);
+
+        const addr = (ord.shipping_address ?? {}) as Record<string, unknown>;
+        reportOrders.push({
+          id: ord.id,
+          order_number: ord.order_number,
+          total_paise: ord.total_paise ?? 0,
+          payment_status: ord.payment_status,
+          status: ord.status,
+          created_at: ord.created_at,
+          banner_offers: Array.isArray(addr.banner_offers)
+            ? addr.banner_offers.filter((x): x is string => typeof x === "string")
+            : [],
+          coupon_code: typeof addr.coupon_code === "string" ? addr.coupon_code : null,
+          discount_paise: typeof addr.discount_paise === "number" ? addr.discount_paise : 0,
+          items: (ord.order_items ?? []).map((it) => ({
+            product_id: it.product_id,
+            product_name: it.product_name,
+            size: it.size,
+            quantity: it.quantity,
+            line_total_paise: it.line_total_paise,
+          })),
+        });
       } else if (ord.status === "pending_payment" || ord.payment_status === "created") {
         const currentCount = abandonedCartsByEmail.get(em) ?? 0;
         abandonedCartsByEmail.set(em, currentCount + 1);
@@ -491,9 +507,7 @@ export default async function AdminPage() {
     <main className="admin-page">
       <header className="admin-topbar">
         <div className="admin-topbar-brand-wrap">
-          <Link href="/store" className="wordmark">
-            FLOVEXA<span>PERFUMES</span>
-          </Link>
+          <AtelierBrandLink href="/store" />
           <span className="admin-role-badge">
             <ShieldCheck size={13} /> MASTER OWNER CONTROL
           </span>

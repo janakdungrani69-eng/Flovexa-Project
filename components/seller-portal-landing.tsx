@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Store, ShieldCheck, Package, TrendingUp, Truck } from "lucide-react";
+import AtelierBrandLink from "@/components/atelier-brand-link";
 import SellerAuthForm from "@/components/seller-auth-form";
 
 export default function SellerPortalLanding() {
@@ -10,9 +11,7 @@ export default function SellerPortalLanding() {
       {/* Top Navigation */}
       <header className="seller-landing-header">
         <div className="seller-landing-header-left">
-          <Link href="/store" className="wordmark">
-            FLOVEXA<span>PERFUMES</span>
-          </Link>
+          <AtelierBrandLink href="/store" />
           <span className="portal-badge portal-badge-seller">
             <Store size={12} /> SELLER CENTRAL · MERCHANT HUB
           </span>

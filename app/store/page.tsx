@@ -4,11 +4,12 @@ import Storefront from "@/components/storefront";
 import { getProducts, getStorefrontMetrics } from "@/lib/catalog";
 import { canonicalUrl } from "@/lib/seo";
 import { getStorefrontContent } from "@/lib/storefront-content-server";
+import { getHeroBannerSnapshot } from "@/lib/hero-banners-server";
 
 export const revalidate = 60;
 export const metadata: Metadata = {
-  title: "Flovexa Perfumes — Official Customer Store | Luxury Fragrances & Oils India",
-  description: "Official customer storefront for Flovexa luxury Eau de Parfums and pure concentrated fragrance oils. 100% authentic, long-lasting luxury scents crafted in India with fast pan-India delivery.",
+  title: "Flovexa Perfumes — Official Customer Store | Luxury Perfumes India",
+  description: "Official customer storefront for Flovexa luxury Eau de Parfums. 100% authentic, long-lasting luxury perfumes crafted in India with fast pan-India delivery.",
   keywords: [
     "Flovexa",
     "Flovexa Store",
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
   alternates: { canonical: canonicalUrl("/") },
   openGraph: {
     title: "Flovexa Perfumes — Official Customer Store",
-    description: "Shop official Flovexa luxury Eau de Parfums and concentrated fragrance oils. 100% authentic long-lasting scents.",
+    description: "Shop official Flovexa luxury Eau de Parfums. 100% authentic long-lasting perfumes.",
     url: canonicalUrl("/store"),
     type: "website",
   },
@@ -34,11 +35,14 @@ export const metadata: Metadata = {
 
 export default async function StorePage() {
   // Browsing is public - buyers can view all products without login
-  const [products, content, metrics] = await Promise.all([
+  const [products, content, metrics, bannerSnapshot] = await Promise.all([
     getProducts(),
     getStorefrontContent(),
     getStorefrontMetrics(),
+    getHeroBannerSnapshot(),
   ]);
+  const heroBanners = bannerSnapshot.banners;
+  const initialNowMs = bannerSnapshot.nowMs;
   const featuredReviews = metrics.featuredReviews;
 
   return (
@@ -69,6 +73,8 @@ export default async function StorePage() {
         categories={content.categories}
         settings={content.settings}
         featuredReviews={featuredReviews}
+        heroBanners={heroBanners}
+        initialNowMs={initialNowMs}
       />
     </>
   );

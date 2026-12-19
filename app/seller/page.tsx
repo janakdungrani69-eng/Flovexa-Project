@@ -179,14 +179,25 @@ export default async function SellerPage() {
     };
   });
 
-  const categories = categoryRows.map((item) => item.name);
+  const blockedCategories = new Set([
+    "fragrance",
+    "fragrance oils",
+    "fragrance oil",
+    "oil",
+    "oils",
+    "attar",
+    "oud & attar",
+  ]);
+  const categories = categoryRows
+    .map((item) => item.name)
+    .filter((name: string) => !blockedCategories.has(name.trim().toLowerCase()));
   const storeName = profile?.store_name || (user.user_metadata?.store_name as string) || (user.email ? user.email.split("@")[0] : "FLOVEXA");
 
   return (
     <SellerDashboard
       storeName={storeName}
       initialProducts={products}
-      categories={categories.length ? categories : ["Unisex", "Men", "Women"]}
+      categories={categories.length ? categories : ["Perfume"]}
     />
   );
 }

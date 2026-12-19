@@ -4,13 +4,14 @@ import Storefront from "@/components/storefront";
 import { getProducts, getStorefrontMetrics } from "@/lib/catalog";
 import { canonicalUrl } from "@/lib/seo";
 import { getStorefrontContent } from "@/lib/storefront-content-server";
+import { getHeroBannerSnapshot } from "@/lib/hero-banners-server";
 
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: "Flovexa — Luxury Perfumes & Pure Fragrance Oils | Official Store",
+  title: "Flovexa — Luxury Eau de Parfums | Official Store",
   description:
-    "Official website of Flovexa. Discover luxury artisanal Eau de Parfums and pure concentrated fragrance oils crafted in Surat, India with pure European extracts. Fast pan-India delivery.",
+    "Official website of Flovexa. Discover luxury artisanal Eau de Parfums crafted in Surat, India with pure European extracts. Fast pan-India delivery.",
   keywords: [
     "Flovexa",
     "Flovexa Perfumes",
@@ -25,9 +26,9 @@ export const metadata: Metadata = {
   ],
   alternates: { canonical: canonicalUrl("/") },
   openGraph: {
-    title: "Flovexa — Luxury Perfumes & Pure Fragrance Oils",
+    title: "Flovexa — Luxury Artisanal Eau de Parfums",
     description:
-      "Official website of Flovexa. Discover luxury artisanal Eau de Parfums and pure concentrated fragrance oils crafted in India with pure European extracts.",
+      "Official website of Flovexa. Discover luxury artisanal Eau de Parfums crafted in India with pure European extracts.",
     url: canonicalUrl("/"),
     type: "website",
     siteName: "Flovexa",
@@ -44,11 +45,14 @@ export const metadata: Metadata = {
 };
 
 export default async function RootHomePage() {
-  const [products, content, metrics] = await Promise.all([
+  const [products, content, metrics, bannerSnapshot] = await Promise.all([
     getProducts(),
     getStorefrontContent(),
     getStorefrontMetrics(),
+    getHeroBannerSnapshot(),
   ]);
+  const heroBanners = bannerSnapshot.banners;
+  const initialNowMs = bannerSnapshot.nowMs;
 
   // Dynamic Sales Volume: Cached Supabase orders aggregated by product + baseline count
   const baseSales: Record<string, number> = {
@@ -101,6 +105,8 @@ export default async function RootHomePage() {
         categories={content.categories}
         settings={content.settings}
         featuredReviews={featuredReviews}
+        heroBanners={heroBanners}
+        initialNowMs={initialNowMs}
       />
     </>
   );

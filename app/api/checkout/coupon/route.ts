@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { evaluateBannerOffers } from "@/lib/hero-banners";
+import { getHeroBanners } from "@/lib/hero-banners-server";
 import { calculateOrderPricing, getPricingConfig } from "@/lib/pricing";
 
 export const runtime = "nodejs";
@@ -25,24 +27,40 @@ export async function POST(request: Request) {
     }
 
     const supabase = createAdminSupabase();
-    const [couponResult, productsResult] = await Promise.all([
+    const [couponResult, productsResult, heroBanners] = await Promise.all([
       supabase.from("discount_coupons").select("id, code, discount_type, discount_value, minimum_order_paise, maximum_discount_paise, starts_at, expires_at, usage_limit, usage_count, active").eq("code", parsed.data.code).maybeSingle(),
-      supabase.from("products").select("id, price_paise, stock").eq("active", true).in("id", [...quantities.keys()]),
+      supabase.from("products").select("id, name, size, price_paise, stock").eq("active", true),
+      getHeroBanners(),
     ]);
     if (couponResult.error || productsResult.error) throw couponResult.error ?? productsResult.error;
     const coupon = couponResult.data;
     if (!coupon || !coupon.active || Date.parse(coupon.starts_at) > Date.now() || (coupon.expires_at && Date.parse(coupon.expires_at) <= Date.now()) || (coupon.usage_limit !== null && coupon.usage_count >= coupon.usage_limit)) {
       return NextResponse.json({ error: "This coupon is invalid, expired, or no longer available." }, { status: 400 });
     }
-    if (!productsResult.data || productsResult.data.length !== quantities.size) {
+    const allProducts = productsResult.data ?? [];
+    const requestedProducts = allProducts.filter((product) => quantities.has(product.id));
+    if (requestedProducts.length !== quantities.size) {
       return NextResponse.json({ error: "One or more fragrances in your bag are unavailable." }, { status: 409 });
     }
-    if (productsResult.data.some((product) => (quantities.get(product.id) ?? 0) > product.stock)) {
-      return NextResponse.json({ error: "One or more fragrances do not have enough stock for your bag." }, { status: 409 });
-    }
 
-    const prices = new Map(productsResult.data.map((product) => [product.id, product.price_paise]));
-    const subtotalPaise = [...quantities].reduce((sum, [id, quantity]) => sum + (prices.get(id) ?? 0) * quantity, 0);
+    const offerProducts = allProducts.map((p) => ({
+      id: p.id,
+      name: p.name,
+      size: p.size || "50 ml",
+      pricePaise: p.price_paise,
+    }));
+    const cartLines = [...quantities].map(([id, quantity]) => ({ productId: id, quantity }));
+    const bannerEval = evaluateBannerOffers(cartLines, offerProducts, heroBanners);
+    const productMap = new Map(allProducts.map((p) => [p.id, p]));
+    const bonusGiftPaise = bannerEval.autoBonusFreeItems.reduce((sum, gift) => {
+      const p = productMap.get(gift.productId);
+      return sum + (p ? p.price_paise * gift.quantity : 0);
+    }, 0);
+
+    const prices = new Map(allProducts.map((product) => [product.id, product.price_paise]));
+    const baseSubtotal = [...quantities].reduce((sum, [id, quantity]) => sum + (prices.get(id) ?? 0) * quantity, 0) + bonusGiftPaise;
+    const bannerDiscountPaise = baseSubtotal > 100 ? Math.min(baseSubtotal - 100, bannerEval.discountPaise + bonusGiftPaise) : 0;
+    const subtotalPaise = Math.max(0, baseSubtotal - bannerDiscountPaise);
     if (!Number.isSafeInteger(subtotalPaise) || subtotalPaise <= 0) return NextResponse.json({ error: "Your bag total could not be confirmed." }, { status: 400 });
     if (subtotalPaise < coupon.minimum_order_paise) return NextResponse.json({ error: `Add items worth ${Math.ceil((coupon.minimum_order_paise - subtotalPaise) / 100)} more to use this coupon.` }, { status: 400 });
 
@@ -50,7 +68,7 @@ export async function POST(request: Request) {
       ? Math.round(subtotalPaise * coupon.discount_value / 100)
       : coupon.discount_value;
     if (coupon.maximum_discount_paise !== null) discountPaise = Math.min(discountPaise, coupon.maximum_discount_paise);
-    discountPaise = Math.min(discountPaise, subtotalPaise);
+    discountPaise = Math.min(discountPaise, Math.max(0, subtotalPaise - 100));
     const basePricing = calculateOrderPricing(subtotalPaise, pricing);
     const discountedPricing = calculateOrderPricing(subtotalPaise - discountPaise, {
       ...pricing,

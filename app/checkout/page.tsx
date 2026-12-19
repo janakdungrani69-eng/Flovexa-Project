@@ -1,10 +1,13 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import AtelierBrandLink from "@/components/atelier-brand-link";
 import CheckoutExperience from "@/components/checkout-experience";
 import CheckoutBackButton from "@/components/checkout-back-button";
 import { getProducts } from "@/lib/catalog";
+import { evaluateBannerOffers } from "@/lib/hero-banners";
+import { getHeroBanners } from "@/lib/hero-banners-server";
 import { calculateOrderPricing, getPricingConfig } from "@/lib/pricing";
-import { getSignedInUser, getStoreRole } from "@/lib/supabase/roles";
+import type { Product } from "@/lib/products";
+import { getSignedInUser } from "@/lib/supabase/roles";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { noIndexMetadata } from "@/lib/seo";
 
@@ -16,8 +19,10 @@ function parseCart(value?: string): CartLine[] {
   try {
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((line: any): CartLine[] => {
-      if (!line || typeof line.productId !== "string" || !Number.isInteger(line.quantity)) return [];
+    return parsed.flatMap((raw: unknown): CartLine[] => {
+      if (!raw || typeof raw !== "object") return [];
+      const line = raw as Record<string, unknown>;
+      if (typeof line.productId !== "string" || typeof line.quantity !== "number" || !Number.isInteger(line.quantity)) return [];
       return [{
         productId: line.productId,
         quantity: Math.max(1, Math.min(500, line.quantity)),
@@ -30,12 +35,17 @@ function parseCart(value?: string): CartLine[] {
 
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ items?: string }> }) {
   // Guest and signed-in checkout supported on all devices (mobile, tablet, desktop)
-  const [{ items }, products, user] = await Promise.all([searchParams, getProducts(), getSignedInUser()]);
+  const [{ items }, products, heroBanners, user] = await Promise.all([
+    searchParams,
+    getProducts(),
+    getHeroBanners(),
+    getSignedInUser(),
+  ]);
 
   let requested = parseCart(items);
   let lines = requested.flatMap((item) => {
     if (item.productId === "free-10ml-gift") {
-      const freeGiftProduct: any = {
+      const freeGiftProduct: Product = {
         id: "free-10ml-gift",
         name: "Flovexa Complimentary 10ml Perfume (Free Gift)",
         slug: "flovexa-complimentary-10ml-perfume",
@@ -50,6 +60,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         description: "Official 10ml complimentary artisanal travel spray flacon.",
         active: true,
         featured: false,
+        stock: 1000,
         variants: [{ id: "var-gift", size: "10 ml", pricePaise: 0, stock: 1000 }],
       };
       return [{ product: freeGiftProduct, quantity: item.quantity || 1 }];
@@ -73,9 +84,32 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
     requested = [{ productId: defaultProduct.id, quantity: 1 }];
   }
 
+  const bannerEval = evaluateBannerOffers(
+    lines.map((l) => ({
+      productId: l.product.id,
+      quantity: l.quantity,
+      pricePaise: l.product.pricePaise,
+      size: l.product.size,
+    })),
+    products,
+    heroBanners
+  );
+
+  let bonusGiftPaise = 0;
+  for (const bonus of bannerEval.autoBonusFreeItems) {
+    const giftProd = products.find((p) => p.id === bonus.productId);
+    if (!giftProd) continue;
+    lines = [...lines, { product: giftProd, quantity: bonus.quantity }];
+    bonusGiftPaise += giftProd.pricePaise * bonus.quantity;
+  }
+
   const subtotal = lines.reduce((sum, line) => sum + line.product.pricePaise * line.quantity, 0);
+  const bannerDiscountPaise =
+    subtotal > 100 ? Math.min(subtotal - 100, bannerEval.discountPaise + bonusGiftPaise) : 0;
+  const discountedSubtotal = Math.max(subtotal > 0 ? 100 : 0, subtotal - bannerDiscountPaise);
   const pricingConfig = getPricingConfig();
-  const pricing = calculateOrderPricing(subtotal, pricingConfig);
+  const pricing = calculateOrderPricing(discountedSubtotal, pricingConfig);
+  const bannerOfferLabels = bannerEval.appliedOffers.map((o) => o.label);
   const checkoutReady = lines.length > 0;
   let initialCustomer: { name: string; email: string; phone: string; line1: string; line2: string; city: string; state: string; pincode: string } | undefined;
   if (user) {
@@ -88,7 +122,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
       ]);
       const address = addressResult.data;
       const lastOrder = lastOrderResult?.data;
-      const lastShipping = (lastOrder?.shipping_address ?? {}) as any;
+      const lastShipping = (lastOrder?.shipping_address ?? {}) as Record<string, string | undefined>;
       initialCustomer = {
         name: address?.full_name || lastOrder?.customer_name || profileResult.data?.full_name || user.user_metadata?.full_name || "",
         email: user.email ?? "",
@@ -105,8 +139,17 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   }
 
   return <main className="checkout-page">
-    <header className="checkout-header"><CheckoutBackButton label="Go back" fallback="/store" /><Link href="/store" className="wordmark">FLOVEXA<span>PERFUMES</span></Link><span className="secure-label">SECURE CHECKOUT</span></header>
-    <CheckoutExperience items={requested} lines={lines} subtotalPaise={subtotal} pricing={pricing} enabled={checkoutReady} initialCustomer={initialCustomer} />
+    <header className="checkout-header"><CheckoutBackButton label="Go back" fallback="/store" /><AtelierBrandLink href="/store" /><span className="secure-label">SECURE CHECKOUT</span></header>
+    <CheckoutExperience
+      items={requested}
+      lines={lines}
+      subtotalPaise={subtotal}
+      bannerDiscountPaise={bannerDiscountPaise}
+      bannerOfferLabels={bannerOfferLabels}
+      pricing={pricing}
+      enabled={checkoutReady}
+      initialCustomer={initialCustomer}
+    />
     <footer className="checkout-footer"><span>© {new Date().getFullYear()} FLOVEXA PERFUMES</span><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/returns">Returns</Link></footer>
   </main>;
 }

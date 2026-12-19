@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { createRazorpay } from "@/lib/razorpay";
+import { evaluateBannerOffers } from "@/lib/hero-banners";
+import { getHeroBanners } from "@/lib/hero-banners-server";
 import { getPricingConfig } from "@/lib/pricing";
 
 export const runtime = "nodejs";
@@ -43,23 +45,25 @@ export async function POST(request: Request) {
 
     const { client, keyId } = createRazorpay();
 
-    // 1. Fetch products from database (and handle free gift addon if selected)
+    // 1. Fetch active products + hero banners from database
     const hasFreeGift = parsed.data.items.some((i) => i.id === "free-10ml-gift");
     const regularItems = parsed.data.items.filter((i) => i.id !== "free-10ml-gift");
 
-    const productIds = regularItems.map((i) => i.id);
-    const { data: dbProducts, error: prodErr } = await supabase
-      .from("products")
-      .select("id, name, slug, price_paise, size, stock, active, seller_id")
-      .in("id", productIds);
+    const [{ data: allActiveProducts, error: prodErr }, heroBanners] = await Promise.all([
+      supabase
+        .from("products")
+        .select("id, name, slug, price_paise, size, stock, active, seller_id")
+        .eq("active", true),
+      getHeroBanners(),
+    ]);
 
-    if (prodErr || !dbProducts || dbProducts.length === 0) {
+    if (prodErr || !allActiveProducts || allActiveProducts.length === 0) {
       console.error("Products lookup failed:", prodErr);
       return NextResponse.json({ error: "One or more fragrances could not be found. Please refresh your bag." }, { status: 404 });
     }
 
-    const productMap = new Map(dbProducts.map((p) => [p.id, p]));
-    const cartLines: Array<{ product: typeof dbProducts[0]; quantity: number }> = [];
+    const productMap = new Map(allActiveProducts.map((p) => [p.id, p]));
+    const cartLines: Array<{ product: typeof allActiveProducts[0]; quantity: number }> = [];
 
     for (const item of regularItems) {
       const prod = productMap.get(item.id);
@@ -76,12 +80,39 @@ export async function POST(request: Request) {
       cartLines.push({ product: prod, quantity: item.quantity });
     }
 
-    // 2. Compute subtotal
-    const subtotalPaise = cartLines.reduce((sum, line) => sum + line.product.price_paise * line.quantity, 0);
+    // 2. Evaluate active Hero Banner Offers on server
+    const offerProducts = allActiveProducts.map((p) => ({
+      id: p.id,
+      name: p.name,
+      size: p.size || "50 ml",
+      pricePaise: p.price_paise,
+    }));
+    const bannerEval = evaluateBannerOffers(
+      cartLines.map((line) => ({
+        productId: line.product.id,
+        quantity: line.quantity,
+        pricePaise: line.product.price_paise,
+        size: line.product.size || "50 ml",
+      })),
+      offerProducts,
+      heroBanners
+    );
 
-    // 3. Optional Coupon Discount
-    let discountPaise = 0;
-    let couponRow: any = null;
+    let bonusGiftPaise = 0;
+    for (const bonus of bannerEval.autoBonusFreeItems) {
+      const giftProd = productMap.get(bonus.productId);
+      if (!giftProd) continue;
+      cartLines.push({ product: giftProd, quantity: bonus.quantity });
+      bonusGiftPaise += giftProd.price_paise * bonus.quantity;
+    }
+
+    // 3. Compute subtotal + Banner Offer Discount + Optional Coupon Discount
+    const subtotalPaise = cartLines.reduce((sum, line) => sum + line.product.price_paise * line.quantity, 0);
+    const bannerDiscountPaise =
+      subtotalPaise > 100 ? Math.min(subtotalPaise - 100, bannerEval.discountPaise + bonusGiftPaise) : 0;
+
+    let couponDiscountPaise = 0;
+    let couponRow: { code?: string; discount_type?: string; discount_value?: number; maximum_discount_paise?: number | null } | null = null;
     if (parsed.data.couponCode) {
       const { data: coupon } = await supabase
         .from("discount_coupons")
@@ -92,17 +123,20 @@ export async function POST(request: Request) {
 
       if (coupon) {
         couponRow = coupon;
+        const postBannerSubtotal = Math.max(0, subtotalPaise - bannerDiscountPaise);
         if (coupon.discount_type === "percentage") {
-          discountPaise = Math.round((subtotalPaise * coupon.discount_value) / 100);
+          couponDiscountPaise = Math.round((postBannerSubtotal * coupon.discount_value) / 100);
         } else {
-          discountPaise = coupon.discount_value;
+          couponDiscountPaise = coupon.discount_value;
         }
         if (coupon.maximum_discount_paise) {
-          discountPaise = Math.min(discountPaise, coupon.maximum_discount_paise);
+          couponDiscountPaise = Math.min(couponDiscountPaise, coupon.maximum_discount_paise);
         }
-        discountPaise = Math.min(discountPaise, subtotalPaise);
+        couponDiscountPaise = Math.min(couponDiscountPaise, Math.max(0, postBannerSubtotal - 100));
       }
     }
+
+    const discountPaise = Math.min(Math.max(0, subtotalPaise - 100), bannerDiscountPaise + couponDiscountPaise);
 
     // 4. Compute shipping & taxes
     const discountedSubtotal = subtotalPaise - discountPaise;
@@ -142,6 +176,8 @@ export async function POST(request: Request) {
         shipping_address: {
           ...parsed.data.customer.address,
           coupon_code: couponRow?.code || null,
+          banner_offers: bannerEval.appliedOffers.map((o) => o.label),
+          banner_discount_paise: bannerDiscountPaise,
           discount_paise: discountPaise,
         },
         subtotal_paise: subtotalPaise,
@@ -170,6 +206,8 @@ export async function POST(request: Request) {
         shipping_address: {
           ...parsed.data.customer.address,
           coupon_code: couponRow?.code || null,
+          banner_offers: bannerEval.appliedOffers.map((o) => o.label),
+          banner_discount_paise: bannerDiscountPaise,
           discount_paise: discountPaise,
         },
         subtotal_paise: subtotalPaise,
@@ -206,7 +244,7 @@ export async function POST(request: Request) {
       unit_price_paise: line.product.price_paise,
       quantity: line.quantity,
       line_total_paise: line.product.price_paise * line.quantity,
-      seller_id: (line.product as any).seller_id || null,
+      seller_id: line.product.seller_id || null,
     }));
 
     if (hasFreeGift) {
@@ -219,7 +257,7 @@ export async function POST(request: Request) {
         unit_price_paise: 0,
         quantity: 1,
         line_total_paise: 0,
-        seller_id: (cartLines[0]?.product as any)?.seller_id || null,
+        seller_id: cartLines[0]?.product?.seller_id || null,
       });
     }
 

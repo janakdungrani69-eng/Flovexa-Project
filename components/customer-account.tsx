@@ -540,7 +540,7 @@ export default function CustomerAccount({ email }: { email: string }) {
     },
     {
       q: "Are Flovexa perfumes 100% genuine and original?",
-      a: "Yes. Every Eau de Parfum and concentrated fragrance oil is formulated, batch-tested, and bottled at our Flovexa atelier using fine European essential oils and aromatic extracts.",
+      a: "Yes. Every Eau de Parfum is formulated, batch-tested, and bottled at our Flovexa atelier using fine European aromatic extracts.",
     },
     {
       q: "What is your cancellation & transit damage policy?",

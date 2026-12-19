@@ -13,10 +13,21 @@ type CouponQuote = OrderPricing & { code: string; discountPaise: number };
 type CustomerPrefill = { name: string; email: string; phone: string; line1: string; line2: string; city: string; state: string; pincode: string };
 const money = (paise: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(paise / 100);
 
-export default function CheckoutExperience({ items, lines, subtotalPaise, pricing, enabled, initialCustomer }: {
+export default function CheckoutExperience({
+  items,
+  lines,
+  subtotalPaise,
+  bannerDiscountPaise = 0,
+  bannerOfferLabels = [],
+  pricing,
+  enabled,
+  initialCustomer,
+}: {
   items: CartLine[];
   lines: SummaryLine[];
   subtotalPaise: number;
+  bannerDiscountPaise?: number;
+  bannerOfferLabels?: string[];
   pricing: OrderPricing | null;
   enabled: boolean;
   initialCustomer?: CustomerPrefill;
@@ -83,8 +94,8 @@ export default function CheckoutExperience({ items, lines, subtotalPaise, pricin
       )}
       {lines.length ? (
         <div className="summary-lines">
-          {lines.map(({ product, quantity }) => (
-            <div className="summary-product" key={product.id}>
+          {lines.map(({ product, quantity }, idx) => (
+            <div className="summary-product" key={`${product.id}-${idx}`}>
               <div className="summary-product-visual" style={{ "--juice": product.accent } as React.CSSProperties}>
                 <span>{product.id === "free-10ml-gift" ? "🎁" : "F"}</span>
               </div>
@@ -116,7 +127,7 @@ export default function CheckoutExperience({ items, lines, subtotalPaise, pricin
         {coupon && <p className="coupon-applied" role="status"><Check size={14}/> {coupon.code} applied <button type="button" onClick={() => { setCoupon(null); setCouponCode(""); }} aria-label="Remove coupon"><X size={14}/></button></p>}
         {couponError && <p className="coupon-error" role="alert">{couponError}</p>}
       </form>
-      <div className="summary-costs"><div><span>Subtotal</span><strong>{money(subtotalPaise)}</strong></div>{coupon && <div className="summary-discount"><span>Discount · {coupon.code}</span><strong>−{money(coupon.discountPaise)}</strong></div>}{shownPricing ? <><div><span>Shipping</span><strong>{shownPricing.shippingPaise ? money(shownPricing.shippingPaise) : "Complimentary"}</strong></div>{shownPricing.taxPaise > 0 && <div><span>{shownPricing.taxIncluded ? "Included taxes" : "Taxes"}</span><strong>{money(shownPricing.taxPaise)}</strong></div>}<div className="summary-total"><span>Total</span><strong>{money(shownPricing.totalPaise)}</strong></div></> : <p className="summary-note">Shipping and tax settings are being configured. The payment button stays disabled until the total can be confirmed.</p>}</div>
+      <div className="summary-costs"><div><span>Subtotal</span><strong>{money(subtotalPaise)}</strong></div>{bannerDiscountPaise > 0 && <div className="summary-discount"><span>🎁 Banner Offer{bannerOfferLabels.length ? ` · ${bannerOfferLabels.join(", ")}` : ""}</span><strong>−{money(bannerDiscountPaise)}</strong></div>}{coupon && <div className="summary-discount"><span>Discount · {coupon.code}</span><strong>−{money(coupon.discountPaise)}</strong></div>}{shownPricing ? <><div><span>Shipping</span><strong>{shownPricing.shippingPaise ? money(shownPricing.shippingPaise) : "Complimentary"}</strong></div>{shownPricing.taxPaise > 0 && <div><span>{shownPricing.taxIncluded ? "Included taxes" : "Taxes"}</span><strong>{money(shownPricing.taxPaise)}</strong></div>}<div className="summary-total"><span>Total</span><strong>{money(shownPricing.totalPaise)}</strong></div></> : <p className="summary-note">Shipping and tax settings are being configured. The payment button stays disabled until the total can be confirmed.</p>}</div>
     </aside>
   </div>;
 }

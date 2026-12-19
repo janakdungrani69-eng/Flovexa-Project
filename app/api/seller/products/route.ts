@@ -44,7 +44,7 @@ const fields = z.object({
   sku: z.string().trim().max(60).optional().nullable(),
   size: z.string().trim().min(1).max(40).optional(),
   concentration: z.string().trim().min(1, "Concentration is required.").max(80),
-  notes: z.string().trim().min(2, "Fragrance notes are required.").max(500),
+  notes: z.string().trim().max(500).optional().default(""),
   description: z.string().trim().min(5, "Description must be at least 5 characters.").max(32000),
   imageUrl: z.string().max(32000).optional(),
   images: z.array(z.string()).optional(),

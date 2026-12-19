@@ -1,10 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDownRight, ArrowRight, Check, ChevronDown, Menu, Minus, Plus, Search, ShoppingBag, Sparkles, Star, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Menu, Minus, Plus, Search, ShoppingBag, Sparkles, Star, User, X } from "lucide-react";
+import AtelierBrandLink from "@/components/atelier-brand-link";
 import type { Product } from "@/lib/products";
+import {
+  doesProductMatchOfferScope,
+  evaluateBannerOffers,
+  formatBannerOfferSummary,
+  isHeroBannerActiveNow,
+  normalizeBannerOffer,
+  type HeroBanner,
+} from "@/lib/hero-banners";
 import WishlistButton from "@/components/wishlist-button";
 import type { StorefrontSettings } from "@/lib/storefront-content";
 import StoryExperienceCard from "@/components/story-experience-card";
@@ -46,15 +55,36 @@ export default function Storefront({
   categories: storeCategories,
   settings,
   featuredReviews = [],
+  heroBanners = [],
+  initialNowMs = 0,
 }: {
   products: Product[];
   categories: string[];
   settings: StorefrontSettings;
   featuredReviews?: FeaturedStoreReview[];
+  heroBanners?: HeroBanner[];
+  initialNowMs?: number;
 }) {
-  const categories = ["All scents", ...storeCategories];
+  const categories = useMemo(() => {
+    const redundantOrBlocked = new Set([
+      "fragrance",
+      "fragrance oils",
+      "fragrance oil",
+      "oil",
+      "oils",
+      "attar",
+      "oud & attar",
+      "scents",
+      "perfume",
+      "perfumes",
+    ]);
+    const cleanStoreCategories = storeCategories.filter(
+      (c) => !redundantOrBlocked.has(c.trim().toLowerCase())
+    );
+    return Array.from(new Set(["All perfumes", ...cleanStoreCategories]));
+  }, [storeCategories]);
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [category, setCategory] = useState<(typeof categories)[number]>("All scents");
+  const [category, setCategory] = useState<string>("All perfumes");
   const [query, setQuery] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
   const [notice, setNotice] = useState("");
@@ -63,25 +93,35 @@ export default function Storefront({
   const [savedProductIds, setSavedProductIds] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<"featured" | "price-asc" | "price-desc" | "name">("featured");
   const [sortOpen, setSortOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(initialNowMs);
+  const [activeBannerIdx, setActiveBannerIdx] = useState(0);
+  const bannerTouchStartX = useRef<number | null>(null);
+
+  useEffect(() => {
+    const syncTimer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(syncTimer);
+  }, []);
+
+  const activeBanners = useMemo(
+    () => heroBanners.filter((banner) => isHeroBannerActiveNow(banner, nowMs || Date.now())),
+    [heroBanners, nowMs]
+  );
+  const safeBannerIdx = activeBanners.length > 0 ? activeBannerIdx % activeBanners.length : 0;
+  const currentBanner = activeBanners[safeBannerIdx];
+
+  useEffect(() => {
+    if (activeBanners.length <= 1 || !currentBanner) return;
+    const durationMs = Math.max(2000, Math.min(120000, (currentBanner.durationSeconds || 5) * 1000));
+    const timer = window.setTimeout(() => {
+      setActiveBannerIdx((idx) => (idx + 1) % activeBanners.length);
+    }, durationMs);
+    return () => window.clearTimeout(timer);
+  }, [activeBanners.length, currentBanner, safeBannerIdx]);
   const filteredProducts = useMemo(() => {
     const list = products.filter((product) => {
-      const isOil =
-        product.category?.toLowerCase() === "fragrance" ||
-        product.category?.toLowerCase() === "oil" ||
-        product.category?.toLowerCase() === "fragrance oils" ||
-        product.category?.toLowerCase() === "attar" ||
-        product.concentration?.toLowerCase().includes("oil") ||
-        product.name?.toLowerCase().includes("oil");
-
-      let matchesCategory = true;
-      if (category === "Scents" || category === "Perfume" || category === "Perfumes") {
-        matchesCategory = !isOil;
-      } else if (category === "Fragrance Oils" || category === "Oils" || category === "Oil" || category === "Fragrance") {
-        matchesCategory = isOil;
-      } else {
-        matchesCategory = true;
-      }
-
+      const matchesCategory =
+        category === "All perfumes" ||
+        product.category?.trim().toLowerCase() === category.trim().toLowerCase();
       const words = `${product.name} ${product.category} ${product.concentration} ${product.notes.join(" ")}`.toLowerCase();
       return matchesCategory && words.includes(query.trim().toLowerCase());
     });
@@ -96,6 +136,12 @@ export default function Storefront({
   const cartLines = useMemo(() => cart.map((item) => ({ ...item, product: products.find((product) => product.id === item.productId) })).filter((line): line is CartItem & { product: Product } => Boolean(line.product)), [cart, products]);
   const cartQuantity = cartLines.reduce((sum, line) => sum + line.quantity, 0);
   const cartTotal = cartLines.reduce((sum, line) => sum + line.product.pricePaise * line.quantity, 0);
+  const bannerOfferEval = useMemo(
+    () => evaluateBannerOffers(cart, products, activeBanners, nowMs || Date.now()),
+    [cart, products, activeBanners, nowMs]
+  );
+  const cartFinalTotal = Math.max(0, cartTotal - bannerOfferEval.discountPaise);
+  const [highlightedOfferBannerId, setHighlightedOfferBannerId] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -142,6 +188,67 @@ export default function Storefront({
     setNotice(`${product.name} added to your bag`);
   }
 
+  function handleBannerClick(banner: HeroBanner, e: React.MouseEvent) {
+    const offer = normalizeBannerOffer(banner.offer);
+    if (offer.type === "none") return;
+
+    const hasLinkedItems =
+      offer.scope === "specific" && offer.productIds.length > 0;
+    const hasSpecificGift =
+      offer.type === "buy_x_get_y" && offer.freeMode === "specific_free_product" && Boolean(offer.freeProductId);
+
+    if (offer.autoAddOnClick && (hasLinkedItems || (offer.scope === "specific" && hasSpecificGift))) {
+      e.preventDefault();
+      const targetCounts = new Map<string, number>();
+
+      if (hasLinkedItems) {
+        if (offer.type === "buy_x_get_y" && offer.productIds.length === 1 && offer.buyQty > 1) {
+          targetCounts.set(offer.productIds[0], offer.buyQty);
+        } else {
+          for (const pid of offer.productIds) {
+            targetCounts.set(pid, (targetCounts.get(pid) ?? 0) + 1);
+          }
+        }
+      }
+
+      if (hasSpecificGift && offer.freeProductId) {
+        if (!targetCounts.has(offer.freeProductId)) {
+          targetCounts.set(offer.freeProductId, offer.freeQty);
+        }
+      }
+
+      const validIds = new Set(products.map((p) => p.id));
+      setCart((current) => {
+        const next = [...current];
+        for (const [pid, reqQty] of targetCounts.entries()) {
+          if (!validIds.has(pid)) continue;
+          const existingIdx = next.findIndex((item) => item.productId === pid);
+          if (existingIdx >= 0) {
+            next[existingIdx] = {
+              ...next[existingIdx],
+              quantity: Math.max(next[existingIdx].quantity, reqQty),
+            };
+          } else {
+            next.push({ productId: pid, quantity: reqQty });
+          }
+        }
+        return next;
+      });
+
+      const summary = formatBannerOfferSummary(offer, products);
+      setCartOpen(true);
+      setNotice(`🎁 Offer Active: ${summary}`);
+      return;
+    }
+
+    // Storewide / size-based offer: guide customer smoothly to the matching collection
+    e.preventDefault();
+    setHighlightedOfferBannerId(banner.id);
+    const summary = formatBannerOfferSummary(offer, products);
+    setNotice(`🎁 ${summary} — bag mein auto-apply hoga!`);
+    document.getElementById("collection")?.scrollIntoView({ behavior: "smooth" });
+  }
+
   const curatedFallbackReviews: FeaturedStoreReview[] = [
     {
       author: "Ananya Deshmukh",
@@ -172,7 +279,7 @@ export default function Storefront({
       city: "Bengaluru",
       product: "Amber Alchemy",
       productSlug: "amber-alchemy",
-      quote: "Just 2 drops of this concentrated oil on my wrist lasted through an entire 14-hour workday. The sillage is warm, intimate, and feels like second skin.",
+      quote: "Just 2 sprays of this Eau de Parfum on my wrist lasted through an entire 14-hour workday. The sillage is warm, intimate, and feels like second skin.",
       rating: 5,
     },
   ];
@@ -184,64 +291,42 @@ export default function Storefront({
     return curatedFallbackReviews;
   }, [featuredReviews]);
 
-  // Dynamic Top Seller: whichever product has the most units sold (orders + baseline) becomes the hero
+  // Dynamic Top Seller: top fragrance badge in the collection grid
   const sortedBySales = useMemo(() => {
     return [...products].sort((a, b) => (b.salesCount || 0) - (a.salesCount || 0));
   }, [products]);
 
   const topSellingProduct = sortedBySales[0];
-  const heroProduct = topSellingProduct ?? products.find((product) => product.featured) ?? products[0];
-  const heroSalesCount = heroProduct?.salesCount || 384;
+  const heroSalesCount = topSellingProduct?.salesCount || 384;
   return (
     <main>
       <div className="announcement"><Sparkles size={13} strokeWidth={1.5} /><span>{settings.announcement}</span><ArrowRight size={13} strokeWidth={1.5} /></div>
-      <header className="site-header">
+      <header className="site-header site-header-atelier">
         <button className="mobile-menu icon-button" aria-label={mobileMenuOpen ? "Close menu" : "Open menu"} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen((open) => !open)}>{mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}</button>
 
-        {/* Left Group: Logo & Main Navigation Links (shifted left with space before search) */}
+        {/* Left Group: Official Flovexa Emblem + Serif Wordmark */}
         <div className="header-left-group">
-          <Link href="/" className="wordmark" aria-label="Flovexa Perfumes home">FLOVEXA<span>PERFUMES</span></Link>
-          <nav className="main-nav" aria-label="Main navigation">
-            <a href="#collection">The Collection</a>
-            <a href="#ritual">The Ritual</a>
-            <a href="#reviews">Reviews</a>
-            <Link href="/about">Our Story</Link>
-            <Link href="/orders">Track Order</Link>
-          </nav>
+          <AtelierBrandLink href="/" />
         </div>
 
-        {/* Right Group: Search Bar + Account + Bag */}
-        <div className="header-right-group">
-          <div className="header-search-bar">
-            <Search size={15} strokeWidth={1.8} className="header-search-icon" />
-            <input
-              type="text"
-              aria-label="Search fragrances"
-              placeholder="Search scents..."
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                document.getElementById("collection")?.scrollIntoView({ behavior: "smooth" });
-              }}
-            />
-            {query && (
-              <button
-                type="button"
-                className="header-search-clear"
-                onClick={() => setQuery("")}
-                aria-label="Clear search"
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
+        {/* Center Group: Floating Frosted Navigation Capsule */}
+        <nav className="main-nav main-nav-capsule" aria-label="Main navigation">
+          <a href="#collection">The Collection</a>
+          <a href="#ritual">The Ritual</a>
+          <a href="#reviews">Reviews</a>
+          <Link href="/about">Our Story</Link>
+          <Link href="/orders">Track Order</Link>
+        </nav>
 
-          <Link className="header-action-link account-link" href="/account" aria-label="Open your account">
+        {/* Right Group: Account + Signature Bag Pill */}
+        <div className="header-right-group">
+          <Link className="header-action-link account-link account-pill" href="/account" aria-label="Open your account">
+            <User size={13} strokeWidth={1.9} />
             <span>My account</span>
           </Link>
 
-          <button className="bag-button" onClick={() => setCartOpen(true)} aria-label={`Open bag, ${cartQuantity} items`}>
-            <ShoppingBag size={18} strokeWidth={1.6} />
+          <button className="bag-button bag-button-atelier" onClick={() => setCartOpen(true)} aria-label={`Open bag, ${cartQuantity} items`}>
+            <ShoppingBag size={15} strokeWidth={1.8} />
             <span>Bag</span>
             <b>{cartQuantity}</b>
           </button>
@@ -258,58 +343,211 @@ export default function Storefront({
         </nav>
       )}
 
-      <section className="hero" id="top">
-        <div className="hero-copy">
-          <div className="eyebrow"><span /> {settings.eyebrow}</div>
-          <h1>{settings.title}<br /><em>{settings.title_emphasis}</em></h1>
-          <p>{settings.description}</p>
+      <section
+        className="hero-banner-section"
+        id="top"
+        aria-label="Featured Flovexa Banners"
+        onTouchStart={(e) => {
+          bannerTouchStartX.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          const startX = bannerTouchStartX.current;
+          const endX = e.changedTouches[0]?.clientX;
+          bannerTouchStartX.current = null;
+          if (startX === null || endX === undefined) return;
+          const diff = startX - endX;
+          if (Math.abs(diff) < 40 || activeBanners.length <= 1) return;
+          setActiveBannerIdx((idx) =>
+            diff > 0
+              ? (idx + 1) % activeBanners.length
+              : (idx - 1 + activeBanners.length) % activeBanners.length
+          );
+        }}
+      >
+        <div className="hero-banner-viewport">
+          {activeBanners.length > 0 ? (
+            <>
+              {activeBanners.map((banner, idx) => {
+                const isCurrent = idx === safeBannerIdx;
+                const hasOverlayCopy = Boolean(banner.title || banner.subtitle || banner.badge || banner.ctaLabel);
+                const href = banner.linkUrl?.trim() || "#collection";
+                const isExternal = href.startsWith("http://") || href.startsWith("https://");
 
-          {/* Dynamic Top Seller Social Proof Chip */}
-          {heroProduct && (
-            <div className="hero-top-seller-chip">
-              <span className="top-seller-live-dot" />
-              <span>
-                <strong>#1 Top Seller:</strong> {heroProduct.name} · {heroSalesCount.toLocaleString("en-IN")}+ bottles delivered across India
-              </span>
+                const slideInner = (
+                  <>
+                    <Image
+                      src={banner.imageUrl}
+                      alt={banner.title || `Flovexa banner ${idx + 1}`}
+                      fill
+                      priority={idx === 0}
+                      unoptimized
+                      className="hero-banner-img"
+                    />
+                    {hasOverlayCopy && <div className="hero-banner-scrim" />}
+                    {hasOverlayCopy && (
+                      <div className="hero-banner-overlay">
+                        {banner.badge && <span className="hero-banner-badge">{banner.badge}</span>}
+                        {banner.title && <h1>{banner.title}</h1>}
+                        {banner.subtitle && <p>{banner.subtitle}</p>}
+                        {banner.ctaLabel && (
+                          <span className="hero-banner-cta">
+                            {banner.ctaLabel} <ArrowRight size={15} />
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </>
+                );
+
+                return (
+                  <div
+                    key={banner.id}
+                    className={`hero-banner-slide${isCurrent ? " is-active" : ""}`}
+                    aria-hidden={!isCurrent}
+                  >
+                    {isExternal ? (
+                      <a
+                        href={href}
+                        className="hero-banner-link"
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => handleBannerClick(banner, e)}
+                      >
+                        {slideInner}
+                      </a>
+                    ) : href.startsWith("#") ? (
+                      <a
+                        href={href}
+                        className="hero-banner-link"
+                        onClick={(e) => handleBannerClick(banner, e)}
+                      >
+                        {slideInner}
+                      </a>
+                    ) : (
+                      <Link
+                        href={href}
+                        className="hero-banner-link"
+                        prefetch={true}
+                        onClick={(e) => handleBannerClick(banner, e)}
+                      >
+                        {slideInner}
+                      </Link>
+                    )}
+                  </div>
+                );
+              })}
+
+              {activeBanners.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    className="hero-banner-arrow prev"
+                    aria-label="Previous banner"
+                    onClick={() =>
+                      setActiveBannerIdx((idx) => (idx - 1 + activeBanners.length) % activeBanners.length)
+                    }
+                  >
+                    <ChevronLeft size={20} />
+                  </button>
+                  <button
+                    type="button"
+                    className="hero-banner-arrow next"
+                    aria-label="Next banner"
+                    onClick={() => setActiveBannerIdx((idx) => (idx + 1) % activeBanners.length)}
+                  >
+                    <ChevronRight size={20} />
+                  </button>
+
+                  <div className="hero-banner-dots" role="tablist" aria-label="Banner slides">
+                    {activeBanners.map((banner, idx) => {
+                      const isCurrent = idx === safeBannerIdx;
+                      return (
+                        <button
+                          key={banner.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isCurrent}
+                          aria-label={`Show banner ${idx + 1}${banner.title ? `: ${banner.title}` : ""}`}
+                          className={`hero-banner-dot${isCurrent ? " is-active" : ""}`}
+                          onClick={() => setActiveBannerIdx(idx)}
+                        >
+                          {isCurrent && (
+                            <span
+                              key={`${banner.id}-${safeBannerIdx}`}
+                              className="hero-banner-dot-fill"
+                              style={{ animationDuration: `${Math.max(2, banner.durationSeconds || 5)}s` }}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </>
+          ) : (
+            <div className="hero-banner-slide is-active">
+              <a href="#collection" className="hero-banner-link">
+                <div className="hero-banner-fallback-bg" />
+                {settings.hero_image_url && (
+                  <Image
+                    src={settings.hero_image_url}
+                    alt="Flovexa Luxury Parfumerie"
+                    fill
+                    priority
+                    unoptimized
+                    className="hero-banner-img"
+                  />
+                )}
+                <div className="hero-banner-scrim" />
+                <div className="hero-banner-overlay">
+                  <span className="hero-banner-badge">FLOVEXA® LUXURY PARFUMERIE</span>
+                  <h1>{settings.title || "Signature Perfumes"} {settings.title_emphasis || ""}</h1>
+                  <p>Pure European extracts &amp; luxury Eau de Parfums — crafted to linger from morning light to midnight.</p>
+                  <span className="hero-banner-cta">
+                    Explore Collection <ArrowRight size={15} />
+                  </span>
+                </div>
+              </a>
             </div>
           )}
-
-          <a className="primary-button" href="#collection">{settings.cta_label} <ArrowRight size={17} /></a>
-          <div className="hero-caption"><span>{settings.caption_one}</span><span>{settings.caption_two}</span></div>
         </div>
-        <div className={`hero-visual${heroProduct?.imageUrl ? " hero-visual--has-image" : ""}`} style={settings.hero_image_url ? { backgroundImage: `linear-gradient(125deg,rgba(71,50,31,.22),rgba(20,15,10,.12)),url("${settings.hero_image_url}")`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
-          {heroProduct && <BottleArt product={heroProduct} hero />}
-
-          {/* Dynamic Top Seller Floating Badge & Sales Counter */}
-          {heroProduct && (
-            <div className="hero-top-seller-badge" aria-label={`#1 Top Selling Fragrance: ${heroProduct.name}, ${heroSalesCount} bottles sold`}>
-              <div className="top-seller-rank-tag">
-                <span className="top-seller-fire">★</span>
-                <span>#1 TOP SELLER</span>
-              </div>
-              <div className="top-seller-count-box">
-                <strong className="top-seller-number">
-                  {heroSalesCount.toLocaleString("en-IN")}<span className="top-seller-plus">+</span>
-                </strong>
-                <span className="top-seller-label">Bottles Sold</span>
-              </div>
-            </div>
-          )}
-
-          {!heroProduct?.imageUrl && <div className="hero-visual-note"><span>EAU DE PARFUM</span><i>Notes that stay with you.</i></div>}
-          {!heroProduct?.imageUrl && <span className="hero-roman">01</span>}
-        </div>
-        <a href="#collection" className="scroll-cue"><span>SCROLL TO EXPLORE</span><ArrowDownRight size={17} /></a>
-      </section>
-
-      <section className="value-strip" aria-label="Shopping highlights">
-        <div><span>01</span><p><b>Find your notes</b><small>Explore fragrance families</small></p></div>
-        <div><span>02</span><p><b>Choose your ritual</b><small>Luxury Perfumes & Fragrance Oils</small></p></div>
-        <div><span>03</span><p><b>Make it yours</b><small>A scent for every occasion</small></p></div>
       </section>
 
       <section className="collection-section" id="collection">
-        <div className="section-heading"><div><span className="eyebrow">THE FLOVEXA COLLECTION</span><h2>Find your <em>perfume & fragrance.</em></h2></div><p>Thoughtfully composed Eau de Parfums and pure concentrated oils, crafted to linger in every memory.</p></div>
+        <div className="section-heading"><div><span className="eyebrow">THE FLOVEXA COLLECTION</span><h2>Find your <em>signature perfume.</em></h2></div><p>Thoughtfully composed luxury Eau de Parfums &amp; Extrait sprays, crafted to linger in every memory.</p></div>
+        {activeBanners.some((b) => normalizeBannerOffer(b.offer).type !== "none") && (
+          <div
+            style={{
+              marginTop: "14px",
+              padding: "10px 14px",
+              borderRadius: "10px",
+              background: "#edf7ed",
+              border: "1px solid #c3e2c3",
+              color: "#1e5b27",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "10px",
+              flexWrap: "wrap",
+              fontSize: "12.5px",
+              fontWeight: 700,
+            }}
+          >
+            <span style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <Sparkles size={14} />
+              <span>
+                Active Offer:{" "}
+                {activeBanners
+                  .filter((b) => normalizeBannerOffer(b.offer).type !== "none")
+                  .sort((a, b) => (a.id === highlightedOfferBannerId ? -1 : b.id === highlightedOfferBannerId ? 1 : 0))
+                  .map((b) => formatBannerOfferSummary(b.offer, products))
+                  .join("  •  ")}
+              </span>
+            </span>
+            <small style={{ fontWeight: 600, opacity: 0.85 }}>Bag &amp; Checkout mein khud apply hoga</small>
+          </div>
+        )}
         <div className="collection-tools">
           <div className="category-tabs" role="tablist" aria-label="Filter fragrances">
             {categories.map((item) => (
@@ -320,7 +558,7 @@ export default function Storefront({
                 className={category === item ? "selected" : ""}
                 onClick={() => setCategory(item)}
               >
-                {item === "Perfume" ? "Perfumes" : item === "Fragrance" ? "Fragrance Oils" : item}
+                {item}
               </button>
             ))}
           </div>
@@ -422,8 +660,34 @@ export default function Storefront({
                 {(() => {
                   const hasMultiSizes = product.variants && product.variants.length > 1;
                   const minPrice = hasMultiSizes ? Math.min(...product.variants!.map((v) => v.pricePaise)) : product.pricePaise;
+                  const activeProductOffer = activeBanners
+                    .map((b) => normalizeBannerOffer(b.offer))
+                    .find((off) => off.type !== "none" && doesProductMatchOfferScope(product, off));
                   return (
                     <div className="product-info">
+                      {activeProductOffer && (
+                        <div style={{ marginBottom: "5px" }}>
+                          <span
+                            style={{
+                              display: "inline-block",
+                              fontSize: "9.5px",
+                              fontWeight: 800,
+                              padding: "2px 8px",
+                              borderRadius: "9999px",
+                              background: "#edf7ed",
+                              color: "#1e5b27",
+                              border: "1px solid #c3e2c3",
+                              letterSpacing: "0.04em",
+                            }}
+                          >
+                            {activeProductOffer.type === "percent_off"
+                              ? `🏷️ ${activeProductOffer.discountValue}% OFF`
+                              : activeProductOffer.type === "flat_off"
+                              ? `💸 ₹${activeProductOffer.discountValue} OFF`
+                              : `🎁 Buy ${activeProductOffer.buyQty} Get ${activeProductOffer.freeQty} FREE`}
+                          </span>
+                        </div>
+                      )}
                       <div className="product-overline">
                         <span>{product.category}</span>
                         <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
@@ -470,9 +734,9 @@ export default function Storefront({
             </article>
             );
           })}
-          {filteredProducts.length === 0 && <div className="no-results"><h3>{products.length ? "No fragrances found" : "Our first collection is being prepared."}</h3><p>{products.length ? "Try a different note or browse the full collection." : "The Flovexa storefront is ready. Our products will appear here once the catalogue is connected."}</p>{products.length > 0 && <button onClick={() => { setQuery(""); setCategory("All scents"); }}>Clear filters</button>}</div>}
+          {filteredProducts.length === 0 && <div className="no-results"><h3>{products.length ? "No perfumes found" : "Our first collection is being prepared."}</h3><p>{products.length ? "Try a different note or browse the full collection." : "The Flovexa storefront is ready. Our perfumes will appear here once the catalogue is connected."}</p>{products.length > 0 && <button onClick={() => { setQuery(""); setCategory("All perfumes"); }}>Clear filters</button>}</div>}
         </div>
-        <div className="collection-bottom"><span>{filteredProducts.length} FRAGRANCES TO EXPLORE</span><a href="#top">BACK TO TOP <ArrowRight size={14} /></a></div>
+        <div className="collection-bottom"><span>{filteredProducts.length} PERFUMES TO EXPLORE</span><a href="#top">BACK TO TOP <ArrowRight size={14} /></a></div>
       </section>
 
       <section className="story-section" id="ritual"><div className="story-mark">F.</div><div className="story-copy"><span className="eyebrow">A SCENT IS NEVER JUST A SCENT</span><h2>Made to be <em>remembered.</em></h2><p>Some things say everything without saying a word. Discover the notes, moods and small rituals that make a fragrance your own.</p></div><StoryExperienceCard products={products} /></section>
@@ -535,7 +799,35 @@ export default function Storefront({
       <div className={`drawer-scrim${cartOpen ? " is-visible" : ""}`} onClick={() => setCartOpen(false)} />
       <aside className={`cart-drawer${cartOpen ? " is-open" : ""}`} aria-label="Shopping bag" aria-hidden={!cartOpen}>
         <div className="drawer-heading"><div><span className="eyebrow">YOUR SELECTION</span><h2>Your bag <small>({cartQuantity})</small></h2></div><button className="icon-button" onClick={() => setCartOpen(false)} aria-label="Close bag"><X size={21} /></button></div>
-        {cartLines.length ? <><div className="drawer-items">{cartLines.map(({ product, quantity }) => <div className="drawer-item" key={product.id}><div className="drawer-thumb"><BottleArt product={product} /></div><div className="drawer-item-copy"><span>{product.category}</span><h3>{product.name}</h3><small>{product.size} · {product.concentration}</small><div className="quantity-control"><button onClick={() => updateQuantity(product.id, -1)} aria-label={`Remove one ${product.name}`}><Minus size={13} /></button><span>{quantity}</span><button onClick={() => updateQuantity(product.id, 1)} aria-label={`Add one ${product.name}`}><Plus size={13} /></button></div></div><strong>{money(product.pricePaise * quantity)}</strong></div>)}</div><div className="drawer-summary"><div><span>Subtotal</span><strong>{money(cartTotal)}</strong></div><small>Shipping and taxes are calculated at checkout.</small><Link className="primary-button checkout-link" href={`/checkout?items=${encodeURIComponent(JSON.stringify(cart))}`} prefetch={true}>Continue to checkout <ArrowRight size={16} /></Link><button className="continue-shopping" onClick={() => setCartOpen(false)}>Continue exploring</button></div></> : <div className="empty-bag"><span className="empty-bag-icon"><ShoppingBag size={24} /></span><h3>Your bag is waiting</h3><p>Find a fragrance that feels like you.</p><button className="primary-button" onClick={() => setCartOpen(false)}>Explore the collection <ArrowRight size={16} /></button></div>}
+        {cartLines.length ? <><div className="drawer-items">{cartLines.map(({ product, quantity }) => <div className="drawer-item" key={product.id}><div className="drawer-thumb"><BottleArt product={product} /></div><div className="drawer-item-copy"><span>{product.category}</span><h3>{product.name}</h3><small>{product.size} · {product.concentration}</small><div className="quantity-control"><button onClick={() => updateQuantity(product.id, -1)} aria-label={`Remove one ${product.name}`}><Minus size={13} /></button><span>{quantity}</span><button onClick={() => updateQuantity(product.id, 1)} aria-label={`Add one ${product.name}`}><Plus size={13} /></button></div></div><strong>{money(product.pricePaise * quantity)}</strong></div>)}{bannerOfferEval.autoBonusFreeItems.map((gift) => {
+          const giftProduct = products.find((p) => p.id === gift.productId);
+          if (!giftProduct) return null;
+          return (
+            <div className="drawer-item" key={`gift-${gift.bannerId}-${gift.productId}`} style={{ background: "#f2faf2", borderRadius: "10px", paddingInline: "10px" }}>
+              <div className="drawer-thumb"><BottleArt product={giftProduct} /></div>
+              <div className="drawer-item-copy">
+                <span style={{ color: "#1e5b27", fontWeight: 700 }}>🎁 FREE OFFER GIFT</span>
+                <h3>{giftProduct.name}</h3>
+                <small>{giftProduct.size} · Qty {gift.quantity} ({gift.label})</small>
+              </div>
+              <strong style={{ color: "#1e5b27" }}>FREE</strong>
+            </div>
+          );
+        })}</div><div className="drawer-summary">{bannerOfferEval.nudges.length > 0 && (
+          <div style={{ marginBottom: "10px", padding: "8px 10px", borderRadius: "8px", background: "#fff8eb", border: "1px solid #ecd5a7", color: "#734e1d", fontSize: "11.5px", fontWeight: 600 }}>
+            {bannerOfferEval.nudges[0]}
+          </div>
+        )}<div><span>Subtotal</span><strong>{money(cartTotal)}</strong></div>{bannerOfferEval.discountPaise > 0 && (
+          <div style={{ color: "#1e5b27", fontWeight: 700, marginTop: "6px" }}>
+            <span>🎁 Offer Applied ({bannerOfferEval.appliedOffers.map((o) => o.label).join(", ")})</span>
+            <strong>−{money(bannerOfferEval.discountPaise)}</strong>
+          </div>
+        )}{bannerOfferEval.discountPaise > 0 && (
+          <div style={{ marginTop: "8px", paddingTop: "8px", borderTop: "1px solid rgba(29,26,22,0.1)", fontSize: "14px" }}>
+            <span>Payable Total</span>
+            <strong>{money(cartFinalTotal)}</strong>
+          </div>
+        )}<small>Shipping and taxes are calculated at checkout.</small><Link className="primary-button checkout-link" href={`/checkout?items=${encodeURIComponent(JSON.stringify(cart))}`} prefetch={true}>Continue to checkout <ArrowRight size={16} /></Link><button className="continue-shopping" onClick={() => setCartOpen(false)}>Continue exploring</button></div></> : <div className="empty-bag"><span className="empty-bag-icon"><ShoppingBag size={24} /></span><h3>Your bag is waiting</h3><p>Find a fragrance that feels like you.</p><button className="primary-button" onClick={() => setCartOpen(false)}>Explore the collection <ArrowRight size={16} /></button></div>}
       </aside>
       {notice && <div className="toast" role="status"><Check size={16} />{notice}</div>}
     </main>

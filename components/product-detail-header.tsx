@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { ArrowRight, Minus, Plus, ShoppingBag, X } from "lucide-react";
+import AtelierBrandLink from "@/components/atelier-brand-link";
 import CheckoutBackButton from "@/components/checkout-back-button";
 import type { Product } from "@/lib/products";
 
@@ -120,9 +121,7 @@ export default function ProductDetailHeader({
     <>
       <header className="checkout-header detail-header">
         <CheckoutBackButton label="Go back" fallback="/store#collection" />
-        <Link href="/" className="wordmark" aria-label="Flovexa Perfumes home">
-          FLOVEXA<span>PERFUMES</span>
-        </Link>
+        <AtelierBrandLink href="/" />
         <button
           type="button"
           className="detail-bag-btn"

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import AtelierBrandLink from "@/components/atelier-brand-link";
 import { getSignedInUser } from "@/lib/supabase/roles";
 import CustomerAccount from "@/components/customer-account";
 import { noIndexMetadata } from "@/lib/seo";
@@ -14,9 +15,7 @@ export default async function AccountPage() {
     <div className="customer-portal-page">
       <header className="customer-portal-topbar">
         <div className="customer-portal-topbar-inner">
-          <Link href="/store" className="wordmark" aria-label="Flovexa Perfumes Home">
-            FLOVEXA<span>PERFUMES</span>
-          </Link>
+          <AtelierBrandLink href="/store" ariaLabel="Flovexa Perfumes Home" />
           <div className="customer-portal-actions">
             <Link href="/store" className="customer-portal-back-btn">
               ← Return to Storefront

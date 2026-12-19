@@ -676,7 +676,7 @@ export default function AdminDashboard({
             setMessage("");
           }}
         >
-          <TrendingUp size={16} /> Reports
+          <TrendingUp size={16} /> Sales &amp; Offer Graphs
         </button>
 
         <button
@@ -735,7 +735,7 @@ export default function AdminDashboard({
                 : tab === "returns"
                 ? "Return Requests"
                 : tab === "reports"
-                ? "Sales & Financials"
+                ? "Perfume & Offer Analytics"
                 : tab === "promotions"
                 ? "Promotions & Coupons"
                 : tab === "reviews"
@@ -756,7 +756,7 @@ export default function AdminDashboard({
                 : tab === "returns"
                 ? "Inspect and resolve return requests submitted by verified buyers."
                 : tab === "reports"
-                ? "Executive revenue breakdown, daily run-rates, and order analytics."
+                ? "Complete breakdown of perfumes sold with offer vs without offer, top performing offers, and sales graphs."
                 : tab === "promotions"
                 ? "Configure promotional discount vouchers and coupon redemption rules."
                 : tab === "reviews"

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Clock, ShieldAlert, Store, MessageCircle, ArrowLeft, LogOut } from "lucide-react";
+import AtelierBrandLink from "@/components/atelier-brand-link";
 
 export default function SellerApplicationPending({
   email,
@@ -26,9 +27,7 @@ export default function SellerApplicationPending({
     <main className="seller-landing-page">
       <header className="seller-landing-header">
         <div className="seller-landing-header-left">
-          <Link href="/store" className="wordmark">
-            FLOVEXA<span>PERFUMES</span>
-          </Link>
+          <AtelierBrandLink href="/store" />
           <span className="portal-badge portal-badge-seller">
             <Store size={12} /> SELLER CENTRAL · ONBOARDING
           </span>

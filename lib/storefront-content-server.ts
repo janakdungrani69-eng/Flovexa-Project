@@ -13,14 +13,24 @@ async function fetchStorefrontContentRaw() {
     ]);
 
     const rawCategories = (categoriesResult.data ?? []).map((item) => item.name);
-    const hasLegacy = rawCategories.some((c) => ["For Her", "For Him", "Unisex", "Oud & Attar", "Discovery Sets"].includes(c));
+    const blockedOilNames = new Set([
+      "fragrance",
+      "fragrance oils",
+      "fragrance oil",
+      "oil",
+      "oils",
+      "oud & attar",
+      "attar",
+      "for her",
+      "for him",
+      "unisex",
+      "discovery sets",
+    ]);
+    const filteredCategories = rawCategories.filter(
+      (c) => !blockedOilNames.has(c.trim().toLowerCase())
+    );
 
-    let categories = DEFAULT_CATEGORIES;
-    if (hasLegacy) {
-      categories = DEFAULT_CATEGORIES;
-    } else if (rawCategories.length > 0) {
-      categories = rawCategories;
-    }
+    const categories = filteredCategories.length > 0 ? filteredCategories : DEFAULT_CATEGORIES;
 
     return {
       settings: { ...DEFAULT_STOREFRONT_SETTINGS, ...(settingsResult.data ?? {}) },
