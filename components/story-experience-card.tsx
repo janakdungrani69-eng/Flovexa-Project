@@ -1527,7 +1527,7 @@ export default function StoryExperienceCard({
             </div>
             <div className="lounge-hud-stat">
               <span>TIME LEFT</span>
-              <b style={{ color: timeLeft <= 7 && catcherStatus === "playing" ? "#fca5a5" : "#f5d7a1" }}>
+              <b style={{ color: timeLeft <= 7 && catcherStatus === "playing" ? "#dc2626" : "#19140e" }}>
                 {timeLeft}s
               </b>
             </div>

@@ -647,7 +647,7 @@ export function PerfumeCrushGame({
         </div>
         <div className="lounge-hud-stat">
           <span>MOVES LEFT</span>
-          <b style={{ color: movesLeft <= 5 && status === "playing" ? "#fca5a5" : "#f5d7a1" }}>
+          <b style={{ color: movesLeft <= 5 && status === "playing" ? "#dc2626" : "#19140e" }}>
             {movesLeft}
           </b>
         </div>

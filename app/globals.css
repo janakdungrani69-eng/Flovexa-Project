@@ -3982,3 +3982,28 @@ video {
     height: 30px;
   }
 }
+
+/* Mobile & Tablet Play Lounge HUD Polish */
+@media (max-width: 900px) {
+  .lounge-hud {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .lounge-hud-stat {
+    min-width: 0;
+    padding: 8px 11px !important;
+    border-radius: 11px !important;
+  }
+  .lounge-hud-stat span {
+    font-size: 9px !important;
+    letter-spacing: 0.08em !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lounge-hud-stat b {
+    font-size: 16px !important;
+    flex-shrink: 0;
+  }
+}
