@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
-import { ArrowRight, Handshake, PackageCheck, Sparkles, Star, Truck } from "lucide-react";
+import { ArrowRight, CheckCircle2, Handshake, PackageCheck, Sparkles, Star, Truck } from "lucide-react";
 import { money } from "@/lib/money";
 import { generateDefaultSku } from "@/lib/products";
 import { DEFAULT_COURIER, isSelfDeliveryCarrier } from "@/lib/delivery";
 
 type Result = {
+  id: string;
+  email: string;
   orderNumber: string;
   status: string;
   paymentStatus: string;
@@ -18,7 +19,7 @@ type Result = {
   trackingCarrier: string | null;
   trackingNumber: string | null;
   trackingUrl: string | null;
-  items: { product_name: string; size: string; quantity: number }[];
+  items: { product_id?: string | null; product_name: string; size: string; quantity: number }[];
   shipments: {
     status: string;
     trackingCarrier: string | null;
@@ -35,10 +36,22 @@ export default function OrderLookup() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // Delivered instant star + optional comment state
+  const [selectedItemName, setSelectedItemName] = useState("");
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [reviewSaved, setReviewSaved] = useState(false);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setResult(null);
+    setReviewSaved(false);
+    setReviewError("");
+    setComment("");
+    setRating(5);
     setLoading(true);
     try {
       const response = await fetch("/api/orders/lookup", {
@@ -49,10 +62,43 @@ export default function OrderLookup() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not find your order.");
       setResult(data.order);
+      setSelectedItemName(data.order?.items?.[0]?.product_name || "Flovexa Perfume");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Order lookup failed.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function submitDeliveredReview(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!result) return;
+    const itemObj =
+      result.items.find((i) => i.product_name === selectedItemName) ||
+      result.items[0];
+    setSubmittingReview(true);
+    setReviewError("");
+    try {
+      const res = await fetch("/api/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: result.id,
+          customerEmail: result.email,
+          productId: itemObj?.product_id ?? null,
+          productName: itemObj?.product_name || "Flovexa Perfume",
+          rating,
+          title: "",
+          comment: comment.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not submit review.");
+      setReviewSaved(true);
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : "Could not submit rating.");
+    } finally {
+      setSubmittingReview(false);
     }
   }
 
@@ -99,7 +145,7 @@ export default function OrderLookup() {
             <PackageCheck size={25} />
           </div>
 
-          {/* Delivered Thank You & Rating Card */}
+          {/* Instant Delivered Order Rating & Optional Review */}
           {result.status === "delivered" && (
             <div
               style={{
@@ -107,50 +153,88 @@ export default function OrderLookup() {
                 padding: "16px 18px",
                 background: "#fdfbf7",
                 border: "1px solid #ebd9bf",
-                borderRadius: "6px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                flexWrap: "wrap",
-                gap: "12px",
+                borderRadius: "8px",
               }}
             >
-              <div>
-                <strong
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    color: "#8a6639",
-                    fontSize: "13px",
-                  }}
-                >
-                  <Sparkles size={16} color="#aa8050" /> Parcel Hand-Delivered Successfully
-                </strong>
-                <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#615446" }}>
-                  Thank you for choosing Flovexa Artisanal Fragrances! How was your sillage experience? Sign in to your
-                  account to share your verified review on Flovexa.in.
-                </p>
-              </div>
-              <Link
-                href="/account"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  background: "#aa8050",
-                  color: "#fff",
-                  padding: "9px 18px",
-                  borderRadius: "4px",
-                  fontSize: "12px",
-                  fontWeight: 700,
-                  textDecoration: "none",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                <Star size={13} fill="#fff" color="#fff" />
-                <span>Rate &amp; Review</span>
-              </Link>
+              {reviewSaved ? (
+                <div style={{ display: "flex", alignItems: "center", gap: "10px", color: "#2d5a27", fontSize: "13px", fontWeight: 700 }}>
+                  <CheckCircle2 size={18} />
+                  <span>Thank you! Aapki {rating}★ verified rating homepage par live ho gayi hai.</span>
+                </div>
+              ) : (
+                <form onSubmit={submitDeliveredReview} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <strong style={{ display: "flex", alignItems: "center", gap: "6px", color: "#8a6639", fontSize: "13px" }}>
+                    <Sparkles size={15} color="#aa8050" /> Order Delivered! Rate Your Perfume
+                  </strong>
+
+                  {result.items.length > 1 && (
+                    <select
+                      value={selectedItemName}
+                      onChange={(e) => setSelectedItemName(e.target.value)}
+                      style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #d5cab9", background: "#fff", fontSize: "12.5px" }}
+                    >
+                      {result.items.map((it, idx) => (
+                        <option key={`${it.product_name}-${idx}`} value={it.product_name}>
+                          {it.product_name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setRating(star)}
+                        aria-label={`${star} star rating`}
+                        style={{ background: "transparent", border: "none", padding: "2px", cursor: "pointer" }}
+                      >
+                        <Star
+                          size={24}
+                          fill={star <= rating ? "#e5b23d" : "transparent"}
+                          color={star <= rating ? "#e5b23d" : "#bfb29f"}
+                        />
+                      </button>
+                    ))}
+                    <span style={{ fontSize: "12px", fontWeight: 700, color: "#7d5b2d", marginLeft: "4px" }}>
+                      {rating}/5 Stars
+                    </span>
+                  </div>
+
+                  <textarea
+                    rows={2}
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    placeholder="Kuch likhna chahen toh yahan likhein (optional)..."
+                    style={{ width: "100%", padding: "8px 10px", borderRadius: "6px", border: "1px solid #dcd1c2", fontSize: "12.5px", resize: "vertical" }}
+                  />
+
+                  {reviewError && <p style={{ color: "#a82b2b", fontSize: "12px", margin: 0 }}>{reviewError}</p>}
+
+                  <button
+                    type="submit"
+                    disabled={submittingReview}
+                    style={{
+                      alignSelf: "flex-start",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      background: "#aa8050",
+                      color: "#fff",
+                      border: "none",
+                      padding: "8px 16px",
+                      borderRadius: "6px",
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <Star size={13} fill="#fff" color="#fff" />
+                    <span>{submittingReview ? "Saving Rating…" : "Submit Rating"}</span>
+                  </button>
+                </form>
+              )}
             </div>
           )}
 

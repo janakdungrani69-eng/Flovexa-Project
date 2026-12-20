@@ -96,8 +96,11 @@ export type CachedFeaturedReview = {
   city: string;
   product: string;
   productSlug?: string;
+  title?: string;
   quote: string;
   rating: number;
+  featured?: boolean;
+  verifiedPurchase?: boolean;
   date?: string;
 };
 
@@ -128,10 +131,10 @@ async function fetchStorefrontMetricsRaw(): Promise<{
       supabase.from("order_items").select("product_id, product_name, quantity").limit(2000),
       supabase
         .from("product_reviews")
-        .select("id, customer_name, location, rating, title, comment, created_at, product_name, product_slug")
+        .select("id, customer_name, location, rating, title, comment, verified_purchase, featured, created_at, product_name, product_slug")
         .eq("status", "approved")
         .order("created_at", { ascending: false })
-        .limit(10),
+        .limit(50),
     ]);
 
     for (const item of orderItemsRes.data ?? []) {
@@ -150,10 +153,13 @@ async function fetchStorefrontMetricsRaw(): Promise<{
         id: r.id,
         author: r.customer_name || "Verified Buyer",
         city: r.location || "India",
-        product: r.product_name || "Flovexa Fragrance",
+        product: r.product_name || "Flovexa Perfume",
         productSlug: r.product_slug ?? undefined,
-        quote: r.comment || r.title || "Exceptional fragrance with stunning sillage.",
+        title: (r.title || "").trim() || undefined,
+        quote: (r.comment || "").trim(),
         rating: r.rating || 5,
+        featured: Boolean(r.featured ?? false),
+        verifiedPurchase: Boolean(r.verified_purchase ?? true),
         date: r.created_at,
       }));
     }

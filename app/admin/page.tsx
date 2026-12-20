@@ -14,6 +14,7 @@ import { listAllPlayLoungePlayers } from "@/lib/play-lounge-server";
 import type { PlayLoungePlayerState } from "@/lib/play-lounge";
 import { getStoreRole } from "@/lib/supabase/roles";
 import { getStorefrontContent } from "@/lib/storefront-content-server";
+import { getReviewsShowcaseConfig } from "@/lib/reviews-config-server";
 import { getAdminUser } from "@/lib/supabase/admin-user";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { noIndexMetadata } from "@/lib/seo";
@@ -27,7 +28,10 @@ export default async function AdminPage() {
   const user = await getAdminUser();
   if (!user) redirect("/admin/login");
 
-  const storefrontContent = await getStorefrontContent();
+  const [storefrontContent, reviewsConfig] = await Promise.all([
+    getStorefrontContent(),
+    getReviewsShowcaseConfig(),
+  ]);
   let products: AdminProduct[] = [];
   let orders: AdminOrder[] = [];
   let returnRequests: AdminReturnRequest[] = [];
@@ -547,6 +551,7 @@ export default async function AdminPage() {
         sellers={sellers}
         coupons={coupons}
         reviews={reviews}
+        reviewsConfig={reviewsConfig}
         couponPanel={<AdminCoupons initialCoupons={coupons} />}
         sellerPanel={
           <AdminSellers

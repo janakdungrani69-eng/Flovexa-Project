@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     if (rateError) throw rateError;
     if (!allowed) return NextResponse.json({ error: "Too many lookups. Please wait 15 minutes and try again." }, { status: 429 });
     let { data: order, error } = await supabase.from("orders")
-      .select("id, order_number, email, status, payment_status, razorpay_order_id, total_paise, shipping_address, created_at, tracking_carrier, tracking_number, tracking_url, order_items(product_name, size, quantity)")
+      .select("id, order_number, email, status, payment_status, razorpay_order_id, total_paise, shipping_address, created_at, tracking_carrier, tracking_number, tracking_url, order_items(product_id, product_name, size, quantity)")
       .eq("order_number", parsed.data.orderNumber).eq("email", parsed.data.email.toLowerCase()).maybeSingle();
     if (error) throw error;
 
@@ -68,6 +68,8 @@ export async function POST(request: Request) {
     const orderIsSelf = isSelfDeliveryCarrier(order.tracking_carrier);
     const orderCarrier = order.tracking_carrier || (order.tracking_number ? DEFAULT_COURIER : null);
     return NextResponse.json({ order: {
+      id: order.id,
+      email: order.email,
       orderNumber: order.order_number,
       status: order.status,
       paymentStatus: order.payment_status,

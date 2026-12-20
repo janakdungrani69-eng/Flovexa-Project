@@ -50,6 +50,7 @@ import AdminReviews, { type AdminReview } from "@/components/admin-reviews";
 import type { AdminCoupon } from "@/components/admin-coupons";
 import type { AdminSeller } from "@/components/admin-sellers";
 import type { StorefrontSettings } from "@/lib/storefront-content";
+import type { ReviewsShowcaseConfig } from "@/lib/reviews-config";
 import ShippingLabelModal, { type ShippingLabelOrder } from "@/components/shipping-label-modal";
 import ExcelExportModal from "@/components/excel-export-modal";
 
@@ -158,6 +159,7 @@ export default function AdminDashboard({
   playPanel,
   playPlayerCount = 0,
   reviews = [],
+  reviewsConfig,
   reviewPanel,
   categories,
   storefrontSettings,
@@ -175,6 +177,7 @@ export default function AdminDashboard({
   playPanel?: ReactNode;
   playPlayerCount?: number;
   reviews?: AdminReview[];
+  reviewsConfig?: ReviewsShowcaseConfig;
   reviewPanel?: ReactNode;
   categories: string[];
   storefrontSettings: StorefrontSettings;
@@ -2081,7 +2084,14 @@ export default function AdminDashboard({
         {/* =========================================================================
             TAB 10: CUSTOMER REVIEWS & RATINGS
            ========================================================================= */}
-        {tab === "reviews" && (reviewPanel || <AdminReviews initialReviews={reviews} />)}
+        {tab === "reviews" &&
+          (reviewPanel || (
+            <AdminReviews
+              initialReviews={reviews}
+              initialConfig={reviewsConfig}
+              products={products.map(({ id, slug, name }) => ({ id, slug, name }))}
+            />
+          ))}
       </section>
 
       {/* SHIPPING LABEL MODAL (SUPPORTS SINGLE AND BATCH COMBINED PDF) */}

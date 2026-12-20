@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { getCustomerUser } from "@/lib/supabase/customer-user";
@@ -12,8 +13,8 @@ const reviewSchema = z.object({
   productSlug: z.string().optional().nullable(),
   productName: z.string().min(1, "Product name is required"),
   rating: z.number().int().min(1).max(5),
-  title: z.string().min(2, "Review title must be at least 2 characters").max(150),
-  comment: z.string().min(5, "Review must be at least 5 characters").max(3000),
+  title: z.string().trim().max(150).optional().default(""),
+  comment: z.string().trim().max(3000).optional().default(""),
   location: z.string().max(80).optional().nullable(),
 });
 
@@ -71,15 +72,18 @@ export async function POST(request: Request) {
   }
 
   const { orderId, customerEmail, productId, productSlug, productName, rating, title, comment, location } = parsed.data;
+  const cleanTitle = (title ?? "").trim();
+  const cleanComment = (comment ?? "").trim();
 
   try {
     const supabase = createAdminSupabase();
 
-    // 1. Verify that order exists and is DELIVERED
+    // 1. Verify that order exists (by UUID or Order Number like FLX-...) and is DELIVERED
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId.trim());
     const { data: order, error: orderErr } = await supabase
       .from("orders")
       .select("id, order_number, customer_name, email, status, shipping_address")
-      .eq("id", orderId)
+      .eq(isUuid ? "id" : "order_number", isUuid ? orderId.trim() : orderId.trim().toUpperCase())
       .maybeSingle();
 
     if (orderErr || !order) {
@@ -120,9 +124,10 @@ export async function POST(request: Request) {
       }
     }
 
+    const shippingObj = (order.shipping_address ?? {}) as Record<string, unknown>;
     const resolvedCity =
       location ||
-      (order.shipping_address as any)?.city ||
+      (typeof shippingObj.city === "string" ? shippingObj.city : "") ||
       "India";
 
     // 3. Check if review already exists for this order & product
@@ -139,8 +144,8 @@ export async function POST(request: Request) {
         .from("product_reviews")
         .update({
           rating,
-          title,
-          comment,
+          title: cleanTitle,
+          comment: cleanComment,
           customer_name: customerName,
           location: resolvedCity,
           product_id: productId || null,
@@ -170,8 +175,8 @@ export async function POST(request: Request) {
           customer_email: verifiedEmail,
           location: resolvedCity,
           rating,
-          title,
-          comment,
+          title: cleanTitle,
+          comment: cleanComment,
           verified_purchase: true,
           featured: rating >= 4,
           status: "approved",
@@ -183,15 +188,24 @@ export async function POST(request: Request) {
       savedReview = data;
     }
 
+    revalidateTag("reviews", "max");
+    revalidateTag("products", "max");
+    revalidatePath("/");
+    revalidatePath("/store");
+    if (productSlug) {
+      revalidatePath(`/products/${productSlug}`);
+    }
+
     return NextResponse.json({
       success: true,
       review: savedReview,
       message: "Thank you for sharing your experience! Your verified review is now live.",
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error creating review:", error);
+    const errMsg = error instanceof Error ? error.message : "Could not publish your review. Please try again.";
     return NextResponse.json(
-      { error: error?.message || "Could not publish your review. Please try again." },
+      { error: errMsg },
       { status: 500 }
     );
   }

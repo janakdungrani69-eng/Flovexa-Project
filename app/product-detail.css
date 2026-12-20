@@ -1725,3 +1725,26 @@
   font-variant-numeric: lining-nums tabular-nums !important;
   font-feature-settings: "lnum" 1, "tnum" 1, "onum" 0 !important;
 }
+
+/* ========================================================
+   ALL-DEVICE PRODUCT DETAIL REFINEMENTS
+   ======================================================== */
+@media (max-width: 600px) {
+  .purchase-trust-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .luxe-rating-summary {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .product-stage {
+    padding: 0 12px 24px !important;
+  }
+  .purchase-size-options {
+    gap: 8px;
+  }
+}

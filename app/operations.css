@@ -10833,3 +10833,78 @@ html, body {
 }
 
 
+
+/* ========================================================
+   ALL-DEVICE ADMIN, SELLER & ACCOUNT PORTAL POLISH
+   ======================================================== */
+.admin-page,
+.seller-page,
+.customer-portal-page {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.admin-panel,
+.seller-panel,
+.account-tab-card {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.admin-table-wrap,
+.seller-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 650px) {
+  .admin-topbar {
+    padding: 0 10px !important;
+    gap: 8px !important;
+  }
+  .admin-role-badge,
+  .admin-user-email {
+    display: none !important;
+  }
+  .admin-topbar-actions {
+    gap: 6px !important;
+  }
+  .admin-topbar-portal-btn,
+  .admin-topbar-store-btn,
+  .admin-signout-btn {
+    padding: 6px 9px !important;
+    font-size: 11px !important;
+    white-space: nowrap;
+  }
+  .admin-kpi-grid,
+  .seller-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .admin-panel-tools {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .order-filter-pills {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+  .order-filter-pills .filter-pill {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 360px) {
+  .admin-kpi-grid,
+  .seller-stats {
+    grid-template-columns: 1fr !important;
+  }
+}

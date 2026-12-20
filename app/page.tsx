@@ -5,6 +5,7 @@ import { getProducts, getStorefrontMetrics } from "@/lib/catalog";
 import { canonicalUrl } from "@/lib/seo";
 import { getStorefrontContent } from "@/lib/storefront-content-server";
 import { getHeroBannerSnapshot } from "@/lib/hero-banners-server";
+import { getReviewsShowcaseConfig } from "@/lib/reviews-config-server";
 
 export const revalidate = 60;
 
@@ -45,11 +46,12 @@ export const metadata: Metadata = {
 };
 
 export default async function RootHomePage() {
-  const [products, content, metrics, bannerSnapshot] = await Promise.all([
+  const [products, content, metrics, bannerSnapshot, reviewsConfig] = await Promise.all([
     getProducts(),
     getStorefrontContent(),
     getStorefrontMetrics(),
     getHeroBannerSnapshot(),
+    getReviewsShowcaseConfig(),
   ]);
   const heroBanners = bannerSnapshot.banners;
   const initialNowMs = bannerSnapshot.nowMs;
@@ -105,6 +107,7 @@ export default async function RootHomePage() {
         categories={content.categories}
         settings={content.settings}
         featuredReviews={featuredReviews}
+        reviewsConfig={reviewsConfig}
         heroBanners={heroBanners}
         initialNowMs={initialNowMs}
       />

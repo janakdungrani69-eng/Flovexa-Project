@@ -197,7 +197,6 @@ export default function CustomerAccount({ email }: { email: string }) {
     existingReview?: CustomerReview;
   } | null>(null);
   const [reviewRating, setReviewRating] = useState<number>(5);
-  const [reviewTitle, setReviewTitle] = useState<string>("");
   const [reviewComment, setReviewComment] = useState<string>("");
   const [reviewSubmitting, setReviewSubmitting] = useState<boolean>(false);
   const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
@@ -398,7 +397,7 @@ export default function CustomerAccount({ email }: { email: string }) {
           productSlug: reviewingItem.item.product_slug,
           productName: reviewingItem.item.product_name,
           rating: reviewRating,
-          title: reviewTitle.trim(),
+          title: "",
           comment: reviewComment.trim(),
           location: reviewingItem.order.shipping_address?.city,
         }),
@@ -944,7 +943,6 @@ export default function CustomerAccount({ email }: { email: string }) {
                                           onClick={() => {
                                             setReviewingItem({ order, item, existingReview: itemReview });
                                             setReviewRating(itemReview.rating);
-                                            setReviewTitle(itemReview.title);
                                             setReviewComment(itemReview.comment);
                                           }}
                                           title="Verified review published. Click to view or edit."
@@ -959,7 +957,6 @@ export default function CustomerAccount({ email }: { email: string }) {
                                           onClick={() => {
                                             setReviewingItem({ order, item });
                                             setReviewRating(5);
-                                            setReviewTitle("");
                                             setReviewComment("");
                                           }}
                                           title="Rate & Review this delivered fragrance"
@@ -1757,25 +1754,12 @@ export default function CustomerAccount({ email }: { email: string }) {
               </div>
 
               <div className="review-form-field">
-                <label className="review-field-label">Headline / Title</label>
-                <input
-                  type="text"
-                  required
-                  value={reviewTitle}
-                  onChange={(e) => setReviewTitle(e.target.value)}
-                  placeholder="e.g., Intoxicating drydown, lasts over 12 hours"
-                  className="review-text-input"
-                />
-              </div>
-
-              <div className="review-form-field">
-                <label className="review-field-label">Your Scent Experience &amp; Notes</label>
+                <label className="review-field-label">Write Something (Optional)</label>
                 <textarea
-                  required
-                  rows={4}
+                  rows={3}
                   value={reviewComment}
                   onChange={(e) => setReviewComment(e.target.value)}
-                  placeholder="Describe the projection, sillage, compliments received, and how the fragrance evolves throughout the day..."
+                  placeholder="Agar aap perfume ke baare me kuch likhna chahen (optional)..."
                   className="review-textarea"
                 />
               </div>

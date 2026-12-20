@@ -477,10 +477,10 @@ export default function StoryExperienceCard({
         spawnNote();
       }
 
-      // Clear dark velvet arena background
+      // Clear deep midnight obsidian arena background
       const bg = ctx.createLinearGradient(0, 0, 0, H);
-      bg.addColorStop(0, "#14100c");
-      bg.addColorStop(1, "#231b14");
+      bg.addColorStop(0, "#0a0f1a");
+      bg.addColorStop(1, "#131b2c");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
 
@@ -889,8 +889,8 @@ export default function StoryExperienceCard({
 
       // Background gradient
       const bg = ctx.createRadialGradient(width * 0.5, height * 0.5, 40, width * 0.5, height * 0.5, width * 0.72);
-      bg.addColorStop(0, "#241b13");
-      bg.addColorStop(1, "#120d09");
+      bg.addColorStop(0, "#141d2e");
+      bg.addColorStop(1, "#090d16");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, width, height);
 
@@ -1303,7 +1303,7 @@ export default function StoryExperienceCard({
 
   return (
     <div className="vault-shell">
-      {/* Compact Header + Live 1-Line Challenge Strip */}
+      {/* Luxury Side-by-Side Header + Compact Gold Challenge Scorecard */}
       <div className="vault-header lounge-compact-header">
         <div className="vault-title-block">
           <span className="vault-pill-tag">
@@ -1330,7 +1330,10 @@ export default function StoryExperienceCard({
             <div className="lounge-cs-pill">
               <span>TIME</span>
               <strong>
-                <Clock size={11} /> {formatTimerClock(playerState.todayPlaySeconds)}/05:00
+                <Clock size={11} />{" "}
+                {playerState.todayPlaySeconds >= MIN_DAILY_PLAY_SECONDS
+                  ? "05:00+ ✓"
+                  : `${formatTimerClock(playerState.todayPlaySeconds)}/05:00`}
               </strong>
             </div>
             <div className="lounge-cs-pill">
@@ -1341,6 +1344,17 @@ export default function StoryExperienceCard({
               <span>RESET</span>
               <strong>{formatTimerClock(secondsUntilReset)}</strong>
             </div>
+          </div>
+
+          <div className="lounge-tracker-footer">
+            <div className="lounge-progress-rail" aria-hidden="true">
+              <div className="lounge-progress-fill" style={{ width: `${todayProgressPct}%` }} />
+            </div>
+            {todayCompleted && !playerState.rewardUnlocked && (
+              <span className="lounge-day-saved-chip">
+                <Check size={11} /> Day {playerState.currentDay} Saved
+              </span>
+            )}
             <button
               type="button"
               className={`lounge-plan-toggle${showPlan ? " is-open" : ""}`}
@@ -1349,13 +1363,10 @@ export default function StoryExperienceCard({
               {showPlan ? "Hide Plan ▴" : "7-Day Plan ▾"}
             </button>
           </div>
-          <div className="lounge-progress-rail" aria-hidden="true">
-            <div className="lounge-progress-fill" style={{ width: `${todayProgressPct}%` }} />
-          </div>
         </div>
       </div>
 
-      {/* Expandable 7-Day Roadmap & Rules Drawer (Collapsed by default so Game fits on screen!) */}
+      {/* Expandable 7-Day Roadmap & Rules Drawer (Collapsed by default) */}
       {showPlan && (
         <div className="lounge-challenge-panel">
           <p className="lounge-challenge-rules">
@@ -1380,18 +1391,9 @@ export default function StoryExperienceCard({
         </div>
       )}
 
-      {todayCompleted && !playerState.rewardUnlocked && (
-        <div className="lounge-today-done-note">
-          <Check size={15} />
-          <span>
-            <strong>Day {playerState.currentDay} Complete!</strong> ({playerState.totalCoins}/100 coins saved). Come back tomorrow for Day {Math.min(7, playerState.currentDay + 1)}!
-          </span>
-        </div>
-      )}
-
       {challengeNotice && (
-        <div className="lounge-today-done-note" style={{ background: "rgba(224, 189, 133, 0.16)" }}>
-          <Sparkles size={15} />
+        <div className="lounge-today-done-note">
+          <Sparkles size={14} />
           <span>{challengeNotice}</span>
         </div>
       )}
@@ -1625,21 +1627,25 @@ export default function StoryExperienceCard({
             <div className="lounge-touch-pad">
               <button
                 type="button"
-                onMouseDown={() => (keysRef.current.left = true)}
-                onMouseUp={() => (keysRef.current.left = false)}
-                onMouseLeave={() => (keysRef.current.left = false)}
-                onTouchStart={() => (keysRef.current.left = true)}
-                onTouchEnd={() => (keysRef.current.left = false)}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  keysRef.current.left = true;
+                }}
+                onPointerUp={() => (keysRef.current.left = false)}
+                onPointerLeave={() => (keysRef.current.left = false)}
+                onPointerCancel={() => (keysRef.current.left = false)}
               >
                 <ChevronLeft size={20} /> Move Left
               </button>
               <button
                 type="button"
-                onMouseDown={() => (keysRef.current.right = true)}
-                onMouseUp={() => (keysRef.current.right = false)}
-                onMouseLeave={() => (keysRef.current.right = false)}
-                onTouchStart={() => (keysRef.current.right = true)}
-                onTouchEnd={() => (keysRef.current.right = false)}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  keysRef.current.right = true;
+                }}
+                onPointerUp={() => (keysRef.current.right = false)}
+                onPointerLeave={() => (keysRef.current.right = false)}
+                onPointerCancel={() => (keysRef.current.right = false)}
               >
                 Move Right <ChevronRight size={20} />
               </button>
@@ -1766,19 +1772,22 @@ export default function StoryExperienceCard({
                   const t = e.touches[0];
                   if (t) snakeTouchRef.current = { x: t.clientX, y: t.clientY };
                 }}
-                onTouchEnd={(e) => {
+                onTouchMove={(e) => {
                   const start = snakeTouchRef.current;
-                  snakeTouchRef.current = null;
-                  const t = e.changedTouches[0];
+                  const t = e.touches[0];
                   if (!start || !t) return;
                   const dx = t.clientX - start.x;
                   const dy = t.clientY - start.y;
-                  if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+                  if (Math.max(Math.abs(dx), Math.abs(dy)) < 16) return;
+                  snakeTouchRef.current = { x: t.clientX, y: t.clientY };
                   if (Math.abs(dx) > Math.abs(dy)) {
                     queueSnakeDirection(dx > 0 ? "right" : "left");
                   } else {
                     queueSnakeDirection(dy > 0 ? "down" : "up");
                   }
+                }}
+                onTouchEnd={() => {
+                  snakeTouchRef.current = null;
                 }}
               />
 
@@ -1904,36 +1913,48 @@ export default function StoryExperienceCard({
                     <button
                       type="button"
                       className="lounge-2048-dir-btn"
-                      onClick={() => queueSnakeDirection("up")}
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        queueSnakeDirection("up");
+                      }}
                       aria-label="Turn Up"
                     >
-                      <ArrowUp size={16} />
+                      <ArrowUp size={20} />
                     </button>
                   </div>
                   <div className="lounge-2048-dpad-row">
                     <button
                       type="button"
                       className="lounge-2048-dir-btn"
-                      onClick={() => queueSnakeDirection("left")}
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        queueSnakeDirection("left");
+                      }}
                       aria-label="Turn Left"
                     >
-                      <ArrowLeft size={16} />
+                      <ArrowLeft size={20} />
                     </button>
                     <button
                       type="button"
                       className="lounge-2048-dir-btn"
-                      onClick={() => queueSnakeDirection("down")}
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        queueSnakeDirection("down");
+                      }}
                       aria-label="Turn Down"
                     >
-                      <ArrowDown size={16} />
+                      <ArrowDown size={20} />
                     </button>
                     <button
                       type="button"
                       className="lounge-2048-dir-btn"
-                      onClick={() => queueSnakeDirection("right")}
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        queueSnakeDirection("right");
+                      }}
                       aria-label="Turn Right"
                     >
-                      <ArrowRight size={16} />
+                      <ArrowRight size={20} />
                     </button>
                   </div>
                 </div>

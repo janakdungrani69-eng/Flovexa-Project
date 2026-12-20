@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, CheckCircle2, Heart, PackageCheck, Sparkles, Star, X } from "lucide-react";
+import { CheckCircle2, PackageCheck, Sparkles, Star, X } from "lucide-react";
 
 export type DeliveredModalOrder = {
   id: string;
@@ -33,6 +33,18 @@ const ratingHints: Record<number, string> = {
   1: "★☆☆☆☆ 1/5 — Did Not Meet Expectations",
 };
 
+export type SubmittedDeliveredReview = {
+  id: string;
+  order_id: string;
+  product_id?: string | null;
+  product_slug?: string | null;
+  product_name: string;
+  rating: number;
+  title: string;
+  comment: string;
+  created_at: string;
+};
+
 export default function DeliveredOrderThankYouModal({
   order,
   existingReviews = [],
@@ -42,7 +54,7 @@ export default function DeliveredOrderThankYouModal({
   order: DeliveredModalOrder;
   existingReviews?: Array<{ order_id: string; product_name: string; rating: number; title: string; comment: string }>;
   onClose: () => void;
-  onReviewSubmitted?: (review: any) => void;
+  onReviewSubmitted?: (review: SubmittedDeliveredReview) => void;
 }) {
   const items = order.order_items || [];
   const firstUnreviewed = items.find(
@@ -52,9 +64,7 @@ export default function DeliveredOrderThankYouModal({
   const [selectedItem, setSelectedItem] = useState(firstUnreviewed || { product_name: "Flovexa Fragrance", size: "50 ml" });
   const [rating, setRating] = useState(5);
   const [hoverRating, setHoverRating] = useState(0);
-  const [title, setTitle] = useState("");
   const [comment, setComment] = useState("");
-  const [location, setLocation] = useState(order.shipping_address?.city || "India");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -64,11 +74,6 @@ export default function DeliveredOrderThankYouModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim() || !comment.trim()) {
-      setErrorMessage("Please enter both a title and your fragrance experience.");
-      return;
-    }
-
     setSubmitting(true);
     setErrorMessage("");
 
@@ -83,9 +88,9 @@ export default function DeliveredOrderThankYouModal({
           productSlug: selectedItem.product_slug,
           productName: selectedItem.product_name,
           rating,
-          title: title.trim(),
+          title: "",
           comment: comment.trim(),
-          location: location.trim() || "India",
+          location: order.shipping_address?.city || "India",
         }),
       });
 
@@ -103,7 +108,7 @@ export default function DeliveredOrderThankYouModal({
       if (onReviewSubmitted) {
         onReviewSubmitted(data.review);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : "Failed to submit review.");
     } finally {
       setSubmitting(false);
@@ -380,45 +385,19 @@ export default function DeliveredOrderThankYouModal({
                 </div>
               </div>
 
-              {/* Headline */}
-              <div style={{ marginBottom: "12px" }}>
-                <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "#544638", marginBottom: "4px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                  Review Headline / Title *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Mesmerizing drydown, lasted easily 12+ hours!"
-                  style={{
-                    width: "100%",
-                    height: "38px",
-                    padding: "0 12px",
-                    fontSize: "13px",
-                    border: "1px solid #dcd1c2",
-                    borderRadius: "4px",
-                    background: "#fff",
-                    color: "#221d17",
-                    boxSizing: "border-box",
-                  }}
-                />
-              </div>
-
-              {/* Comment / Experience */}
-              <div style={{ marginBottom: "12px" }}>
-                <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "#544638", marginBottom: "4px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                  Scent Experience &amp; Compliments Received *
+              {/* Optional short review note — nothing else required */}
+              <div style={{ marginBottom: "18px" }}>
+                <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "#544638", marginBottom: "6px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                  Write Something (Optional)
                 </label>
                 <textarea
-                  required
                   rows={3}
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
-                  placeholder="Share details about the sillage, projection, notes you smelled first, and compliments you received..."
+                  placeholder="Agar aap kuch likhna chahen toh yahan likh sakte hain (optional)..."
                   style={{
                     width: "100%",
-                    padding: "8px 12px",
+                    padding: "9px 12px",
                     fontSize: "13px",
                     lineHeight: "1.5",
                     border: "1px solid #dcd1c2",
@@ -427,30 +406,6 @@ export default function DeliveredOrderThankYouModal({
                     color: "#221d17",
                     boxSizing: "border-box",
                     resize: "vertical",
-                  }}
-                />
-              </div>
-
-              {/* City / Location */}
-              <div style={{ marginBottom: "18px" }}>
-                <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "#544638", marginBottom: "4px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                  City / Location
-                </label>
-                <input
-                  type="text"
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  placeholder="e.g. Surat, Mumbai, Delhi"
-                  style={{
-                    width: "100%",
-                    height: "36px",
-                    padding: "0 12px",
-                    fontSize: "12px",
-                    border: "1px solid #dcd1c2",
-                    borderRadius: "4px",
-                    background: "#fff",
-                    color: "#221d17",
-                    boxSizing: "border-box",
                   }}
                 />
               </div>

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Menu, Minus, Plus, Search, ShoppingBag, Sparkles, Star, User, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Menu, Minus, Plus, Search, ShoppingBag, Sparkles, User, X } from "lucide-react";
 import AtelierBrandLink from "@/components/atelier-brand-link";
 import type { Product } from "@/lib/products";
 import {
@@ -16,7 +16,9 @@ import {
 } from "@/lib/hero-banners";
 import WishlistButton from "@/components/wishlist-button";
 import type { StorefrontSettings } from "@/lib/storefront-content";
+import type { ReviewsShowcaseConfig } from "@/lib/reviews-config";
 import StoryExperienceCard from "@/components/story-experience-card";
+import StorefrontReviews from "@/components/storefront-reviews";
 import SiteFooter from "@/components/site-footer";
 
 export type FeaturedStoreReview = {
@@ -25,8 +27,11 @@ export type FeaturedStoreReview = {
   city: string;
   product: string;
   productSlug?: string;
+  title?: string;
   quote: string;
   rating: number;
+  featured?: boolean;
+  verifiedPurchase?: boolean;
   date?: string;
 };
 
@@ -55,6 +60,7 @@ export default function Storefront({
   categories: storeCategories,
   settings,
   featuredReviews = [],
+  reviewsConfig,
   heroBanners = [],
   initialNowMs = 0,
 }: {
@@ -62,6 +68,7 @@ export default function Storefront({
   categories: string[];
   settings: StorefrontSettings;
   featuredReviews?: FeaturedStoreReview[];
+  reviewsConfig?: ReviewsShowcaseConfig;
   heroBanners?: HeroBanner[];
   initialNowMs?: number;
 }) {
@@ -93,6 +100,7 @@ export default function Storefront({
   const [savedProductIds, setSavedProductIds] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<"featured" | "price-asc" | "price-desc" | "name">("featured");
   const [sortOpen, setSortOpen] = useState(false);
+  const [showAllPerfumes, setShowAllPerfumes] = useState(false);
   const [nowMs, setNowMs] = useState(initialNowMs);
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
   const bannerTouchStartX = useRef<number | null>(null);
@@ -248,48 +256,6 @@ export default function Storefront({
     setNotice(`🎁 ${summary} — bag mein auto-apply hoga!`);
     document.getElementById("collection")?.scrollIntoView({ behavior: "smooth" });
   }
-
-  const curatedFallbackReviews: FeaturedStoreReview[] = [
-    {
-      author: "Ananya Deshmukh",
-      city: "Pune",
-      product: "Rose Royale",
-      productSlug: "rose-royale",
-      quote: "Smells like walking through a private palace garden at dawn. The pink pepper and cashmere drydown lasts easily 12 hours on my scarf. Absolute masterpiece.",
-      rating: 5,
-    },
-    {
-      author: "Aarav Mehta",
-      city: "Mumbai",
-      product: "Chocolate Desire",
-      productSlug: "chocolate-desire",
-      quote: "Pure edible luxury. The roasted cocoa and cinnamon opening is intoxicating, and the drydown is rich bourbon vanilla. Lasted a solid 13 hours on my jacket.",
-      rating: 5,
-    },
-    {
-      author: "Vikramaditya Rao",
-      city: "Jaipur",
-      product: "Imperial Santal",
-      productSlug: "imperial-santal",
-      quote: "Captures the true essence of vintage Mysore sandalwood without smelling medicinal. Creamy cedarwood and amber drydown is pure old-money luxury.",
-      rating: 5,
-    },
-    {
-      author: "Meera Nair",
-      city: "Bengaluru",
-      product: "Amber Alchemy",
-      productSlug: "amber-alchemy",
-      quote: "Just 2 sprays of this Eau de Parfum on my wrist lasted through an entire 14-hour workday. The sillage is warm, intimate, and feels like second skin.",
-      rating: 5,
-    },
-  ];
-
-  const displayedReviews = useMemo(() => {
-    if (featuredReviews && featuredReviews.length > 0) {
-      return [...featuredReviews, ...curatedFallbackReviews].slice(0, 6);
-    }
-    return curatedFallbackReviews;
-  }, [featuredReviews]);
 
   // Dynamic Top Seller: top fragrance badge in the collection grid
   const sortedBySales = useMemo(() => {
@@ -642,8 +608,14 @@ export default function Storefront({
             )}
           </div>
         </div>
-        <div className="product-grid">
-          {filteredProducts.map((product, index) => {
+        {(() => {
+          const isFiltering = Boolean(query.trim()) || category !== "All perfumes";
+          const visibleProducts =
+            showAllPerfumes || isFiltering ? filteredProducts : filteredProducts.slice(0, 4);
+          return (
+            <>
+              <div className="product-grid">
+                {visibleProducts.map((product, index) => {
             const isTopSeller = product.id === topSellingProduct?.id;
             return (
               <article className="product-card" key={product.id}>
@@ -735,8 +707,23 @@ export default function Storefront({
             );
           })}
           {filteredProducts.length === 0 && <div className="no-results"><h3>{products.length ? "No perfumes found" : "Our first collection is being prepared."}</h3><p>{products.length ? "Try a different note or browse the full collection." : "The Flovexa storefront is ready. Our perfumes will appear here once the catalogue is connected."}</p>{products.length > 0 && <button onClick={() => { setQuery(""); setCategory("All perfumes"); }}>Clear filters</button>}</div>}
-        </div>
-        <div className="collection-bottom"><span>{filteredProducts.length} PERFUMES TO EXPLORE</span><a href="#top">BACK TO TOP <ArrowRight size={14} /></a></div>
+              </div>
+              {!isFiltering && filteredProducts.length > 4 && (
+                <div className="collection-expand-wrap">
+                  <button
+                    type="button"
+                    className="collection-view-toggle"
+                    onClick={() => setShowAllPerfumes((v) => !v)}
+                  >
+                    {showAllPerfumes
+                      ? "Show Fewer Perfumes"
+                      : `Explore All ${filteredProducts.length} Perfumes`}
+                  </button>
+                </div>
+              )}
+            </>
+          );
+        })()}
       </section>
 
       <section className="vault-studio-section" id="ritual">
@@ -750,56 +737,7 @@ export default function Storefront({
       </section>
 
       <section className="home-reviews-section" id="reviews">
-        <div className="home-reviews-header">
-          <div className="home-reviews-title-box">
-            <span className="eyebrow">VOICES OF CONNOISSEURS</span>
-            <h2>Loved by over <em>10,000+ fragrance lovers.</em></h2>
-            <p>Real experiences from patrons who wear Flovexa every day—from morning boardrooms to midnight soirees.</p>
-          </div>
-          <div className="home-rating-trust-box">
-            <div className="home-rating-number">
-              <strong>4.9</strong>
-              <div className="home-stars-row">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} size={18} fill="#e5b23d" color="#e5b23d" />
-                ))}
-              </div>
-            </div>
-            <div className="home-trust-text">
-              <span>98% Recommendation Rate</span>
-              <small>Over 2,800+ Verified 5-Star Reviews</small>
-            </div>
-          </div>
-        </div>
-
-        <div className="home-reviews-grid">
-          {displayedReviews.map((item, idx) => (
-            <div key={item.id ?? idx} className="home-review-card">
-              <div className="home-review-card-top">
-                <div className="home-card-stars">
-                  {[...Array(item.rating)].map((_, i) => (
-                    <Star key={i} size={14} fill="#e5b23d" color="#e5b23d" />
-                  ))}
-                </div>
-                {item.productSlug ? (
-                  <Link href={`/products/${item.productSlug}`} className="home-review-product-pill" title={`View ${item.product}`}>
-                    {item.product}
-                  </Link>
-                ) : (
-                  <span className="home-review-product-pill">{item.product}</span>
-                )}
-              </div>
-              <p className="home-review-quote">“{item.quote}”</p>
-              <div className="home-review-footer">
-                <div className="home-author-avatar">{item.author.charAt(0).toUpperCase()}</div>
-                <div className="home-author-info">
-                  <strong>{item.author}</strong>
-                  <span><Check size={11} className="home-check-icon" /> Verified Buyer · {item.city}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+        <StorefrontReviews reviews={featuredReviews} products={products} config={reviewsConfig} />
       </section>
 
       <SiteFooter onSelectCategory={(cat) => setCategory(cat)} />

@@ -315,8 +315,6 @@ const CALLOUTS = ["Sweet!", "Tasty!", "Delicious!", "Divine!", "SUGAR CRUSH!"];
 
 export function PerfumeCrushGame({
   bestScore,
-  todayCoins,
-  dailyTarget,
   products,
   onAddToBag,
   onActiveChange,
@@ -580,7 +578,7 @@ export function PerfumeCrushGame({
     if (!start || status !== "playing" || isAnimatingRef.current) return;
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 16) return;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 13) return;
 
     dragStartRef.current = null;
     justSwipedRef.current = true;
@@ -654,7 +652,7 @@ export function PerfumeCrushGame({
           </b>
         </div>
         <div className="lounge-hud-stat">
-          <span><Trophy size={11} /> BEST ({todayCoins}/{dailyTarget} 🪙)</span>
+          <span><Trophy size={11} /> BEST</span>
           <b>{Math.max(bestScore, score)}</b>
         </div>
       </div>
@@ -896,11 +894,11 @@ export function SkyDashGame({
 
       const sim = simRef.current;
 
-      // Rich Starlight Dusk Sky Gradient
+      // Rich Midnight Starlight Sky Gradient
       const bg = ctx.createLinearGradient(0, 0, 0, H);
-      bg.addColorStop(0, "#15100c");
-      bg.addColorStop(0.65, "#231a12");
-      bg.addColorStop(1, "#2f2114");
+      bg.addColorStop(0, "#080c15");
+      bg.addColorStop(0.65, "#101828");
+      bg.addColorStop(1, "#172236");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
 
@@ -1080,7 +1078,10 @@ export function SkyDashGame({
             ref={canvasRef}
             width={560}
             height={320}
-            onPointerDown={() => startOrFlap()}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              startOrFlap();
+            }}
             className="lounge-canvas"
           />
           {status !== "playing" && (
@@ -1238,7 +1239,7 @@ export function NoteBreakerGame({
 
       const sim = simRef.current;
 
-      ctx.fillStyle = "#14100c";
+      ctx.fillStyle = "#0a0f1a";
       ctx.fillRect(0, 0, W, H);
 
       if (status === "playing") {
@@ -1524,6 +1525,7 @@ export function BubblePopGame({
   onMilestone,
 }: SharedGameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const touchAimingRef = useRef(false);
   const [status, setStatus] = useState<"idle" | "playing" | "ended">("idle");
   const [score, setScore] = useState(0);
   const [shotsToDrop, setShotsToDrop] = useState(5);
@@ -1958,8 +1960,8 @@ export function BubblePopGame({
       const sim = simRef.current;
 
       const bg = ctx.createLinearGradient(0, 0, 0, B_H);
-      bg.addColorStop(0, "#15100c");
-      bg.addColorStop(1, "#1e1610");
+      bg.addColorStop(0, "#0a0f1a");
+      bg.addColorStop(1, "#131b2c");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, B_W, B_H);
 
@@ -2130,15 +2132,34 @@ export function BubblePopGame({
       </div>
 
       <div className="lounge-arcade-stage">
-        <div className="lounge-arena-box" style={{ maxWidth: 440 }}>
+        <div className="lounge-arena-box lounge-bubble-box">
           <canvas
             ref={canvasRef}
             width={B_W}
             height={B_H}
-            className="lounge-canvas"
-            style={{ maxHeight: 356 }}
-            onPointerMove={(e) => aimFromClient(e.clientX, e.clientY)}
-            onPointerDown={(e) => handleCanvasTap(e.clientX, e.clientY)}
+            className="lounge-canvas lounge-bubble-canvas"
+            onPointerDown={(e) => {
+              if (e.pointerType === "touch") {
+                touchAimingRef.current = true;
+                aimFromClient(e.clientX, e.clientY);
+              } else {
+                handleCanvasTap(e.clientX, e.clientY);
+              }
+            }}
+            onPointerMove={(e) => {
+              if (e.pointerType !== "touch" || touchAimingRef.current) {
+                aimFromClient(e.clientX, e.clientY);
+              }
+            }}
+            onPointerUp={(e) => {
+              if (e.pointerType === "touch" && touchAimingRef.current) {
+                touchAimingRef.current = false;
+                handleCanvasTap(e.clientX, e.clientY);
+              }
+            }}
+            onPointerCancel={() => {
+              touchAimingRef.current = false;
+            }}
           />
           {status !== "playing" && (
             <div className="lounge-overlay-card">

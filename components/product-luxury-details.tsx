@@ -18,9 +18,6 @@ import {
   Feather,
   Leaf,
   ArrowRight,
-  PenLine,
-  X,
-  Send,
 } from "lucide-react";
 import type { Product } from "@/lib/products";
 
@@ -139,23 +136,15 @@ export default function ProductLuxuryDetails({ product, relatedProducts, verifie
   const notesPyramid = getProductPyramid(product);
 
   const defaultReviews = useMemo(() => getProductReviews(product), [product]);
-  const [userReviews, setUserReviews] = useState<Array<{
-    author: string;
-    rating: number;
-    date: string;
-    title: string;
-    body: string;
-    location: string;
-  }>>([]);
   const reviews = useMemo(() => {
     const verified = verifiedReviews || [];
     if (verified.length > 0) {
       const uniqueTitles = new Set(verified.map((v) => v.title.toLowerCase()));
       const filteredDefaults = defaultReviews.filter((d) => !uniqueTitles.has(d.title.toLowerCase()));
-      return [...userReviews, ...verified, ...filteredDefaults];
+      return [...verified, ...filteredDefaults];
     }
-    return [...userReviews, ...defaultReviews];
-  }, [userReviews, verifiedReviews, defaultReviews]);
+    return defaultReviews;
+  }, [verifiedReviews, defaultReviews]);
 
   const [reviewsFilter, setReviewsFilter] = useState<"all" | number>("all");
   const [visibleReviewsCount, setVisibleReviewsCount] = useState<number>(3);
@@ -168,66 +157,6 @@ export default function ProductLuxuryDetails({ product, relatedProducts, verifie
   const displayedReviews = useMemo(() => {
     return filteredReviews.slice(0, visibleReviewsCount);
   }, [filteredReviews, visibleReviewsCount]);
-
-  const [showReviewModal, setShowReviewModal] = useState(false);
-  const [rating, setRating] = useState(5);
-  const [hoverRating, setHoverRating] = useState(0);
-  const [authorName, setAuthorName] = useState("");
-  const [locationName, setLocationName] = useState("");
-  const [reviewTitle, setReviewTitle] = useState("");
-  const [reviewBody, setReviewBody] = useState("");
-  const [toastMessage, setToastMessage] = useState("");
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      try {
-        const stored = localStorage.getItem(`flovexa-reviews-${product.slug}`);
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed)) {
-            setUserReviews(parsed);
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [product.slug]);
-
-  const handleReviewSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!authorName.trim() || !reviewBody.trim() || !reviewTitle.trim()) return;
-
-    const newRev = {
-      author: authorName.trim(),
-      rating,
-      date: "Just now",
-      title: reviewTitle.trim(),
-      body: reviewBody.trim(),
-      location: locationName.trim() || "India",
-    };
-
-    setUserReviews((prev) => [newRev, ...prev]);
-
-    try {
-      const stored = localStorage.getItem(`flovexa-reviews-${product.slug}`);
-      const prevRevs = stored ? JSON.parse(stored) : [];
-      localStorage.setItem(`flovexa-reviews-${product.slug}`, JSON.stringify([newRev, ...prevRevs]));
-    } catch {
-      // ignore
-    }
-
-    setAuthorName("");
-    setLocationName("");
-    setReviewTitle("");
-    setReviewBody("");
-    setRating(5);
-    setShowReviewModal(false);
-
-    setToastMessage("✨ Thank you! Your review has been published.");
-    window.setTimeout(() => setToastMessage(""), 5000);
-  };
 
   const avgRating = reviews.length > 0 ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length : 4.9;
   const verifiedCount = 280 + (reviews.length - defaultReviews.length);
@@ -429,13 +358,6 @@ export default function ProductLuxuryDetails({ product, relatedProducts, verifie
 
       {/* PRIORITY 3: Verified Customer Reviews (Social Proof) */}
       <section className="luxe-reviews-section">
-        {toastMessage && (
-          <div className="review-toast-banner" role="status">
-            <Check size={18} />
-            <span>{toastMessage}</span>
-          </div>
-        )}
-
         <div className="luxe-reviews-header">
           <div>
             <span className="luxe-eyebrow">COMMUNITY EXPERIENCES</span>
@@ -454,13 +376,9 @@ export default function ProductLuxuryDetails({ product, relatedProducts, verifie
               <strong>98% Recommendation Rate</strong>
               <span>Based on {verifiedCount}+ verified Flovexa buyers</span>
             </div>
-            <button
-              type="button"
-              className="write-review-trigger-btn"
-              onClick={() => setShowReviewModal(true)}
-            >
-              <PenLine size={14} /> Write a Review
-            </button>
+            <span className="write-review-trigger-btn" style={{ cursor: "default", opacity: 0.9 }}>
+              <ShieldCheck size={14} /> Delivered Orders Only
+            </span>
           </div>
         </div>
 
@@ -546,121 +464,6 @@ export default function ProductLuxuryDetails({ product, relatedProducts, verifie
                 Show Less <ChevronUp size={15} />
               </button>
             )}
-          </div>
-        )}
-
-        {/* Write a Review Modal */}
-        {showReviewModal && (
-          <div className="review-modal-scrim" onClick={() => setShowReviewModal(false)}>
-            <div
-              className="review-modal-card"
-              onClick={(e) => e.stopPropagation()}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="review-modal-title"
-            >
-              <button
-                type="button"
-                className="review-modal-close"
-                onClick={() => setShowReviewModal(false)}
-                aria-label="Close review form"
-              >
-                <X size={20} />
-              </button>
-
-              <span className="review-modal-eyebrow">YOUR SENSORY EXPERIENCE</span>
-              <h3 id="review-modal-title" className="review-modal-title">Review {product.name}</h3>
-              <p className="review-modal-desc">
-                Share your personal journey—tell other fragrance lovers how {product.name} wore on your skin throughout the day.
-              </p>
-
-              <form onSubmit={handleReviewSubmit}>
-                <div className="review-form-group">
-                  <label>Overall Rating *</label>
-                  <div className="review-star-picker" role="radiogroup" aria-label="Rating stars">
-                    {[1, 2, 3, 4, 5].map((val) => {
-                      const activeVal = hoverRating || rating;
-                      const isFilled = val <= activeVal;
-                      return (
-                        <button
-                          key={val}
-                          type="button"
-                          role="radio"
-                          aria-checked={rating === val}
-                          className={`review-star-btn ${isFilled ? "is-active" : ""}`}
-                          onMouseEnter={() => setHoverRating(val)}
-                          onMouseLeave={() => setHoverRating(0)}
-                          onClick={() => setRating(val)}
-                          aria-label={`${val} star`}
-                        >
-                          <Star size={24} fill={isFilled ? "currentColor" : "none"} />
-                        </button>
-                      );
-                    })}
-                    <span className="review-star-label">
-                      {rating === 5 ? "5.0 - Masterpiece" : rating === 4 ? "4.0 - Very Good" : rating === 3 ? "3.0 - Average" : `${rating}.0 Stars`}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="review-input-row">
-                  <div className="review-form-group">
-                    <label htmlFor="rev-author">Your Name *</label>
-                    <input
-                      id="rev-author"
-                      type="text"
-                      required
-                      placeholder="e.g. Priya Sharma"
-                      className="review-input"
-                      value={authorName}
-                      onChange={(e) => setAuthorName(e.target.value)}
-                    />
-                  </div>
-                  <div className="review-form-group">
-                    <label htmlFor="rev-location">City / State *</label>
-                    <input
-                      id="rev-location"
-                      type="text"
-                      required
-                      placeholder="e.g. Mumbai, Maharashtra"
-                      className="review-input"
-                      value={locationName}
-                      onChange={(e) => setLocationName(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div className="review-form-group">
-                  <label htmlFor="rev-title">Review Headline *</label>
-                  <input
-                    id="rev-title"
-                    type="text"
-                    required
-                    placeholder="e.g. Pure compliments and lasts all evening!"
-                    className="review-input"
-                    value={reviewTitle}
-                    onChange={(e) => setReviewTitle(e.target.value)}
-                  />
-                </div>
-
-                <div className="review-form-group">
-                  <label htmlFor="rev-body">Your Detailed Review *</label>
-                  <textarea
-                    id="rev-body"
-                    required
-                    rows={4}
-                    placeholder="Describe the projection, lasting power on skin vs. clothing, and the compliment factor..."
-                    className="review-textarea"
-                    value={reviewBody}
-                    onChange={(e) => setReviewBody(e.target.value)}
-                  />
-                </div>
-
-                <button type="submit" className="review-submit-btn">
-                  <Send size={15} /> Publish Verified Review
-                </button>
-              </form>
-            </div>
           </div>
         )}
       </section>
