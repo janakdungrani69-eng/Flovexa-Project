@@ -6,9 +6,12 @@ import AdminDashboard, { type AdminOrder, type AdminProduct, type AdminReturnReq
 import type { AdminCustomer, CustomerProductPurchase, CustomerOrderRecord, CustomerAddressRecord, AbandonedCartRecord } from "@/components/admin-customers";
 import type { AdminReportOrder } from "@/components/admin-reports";
 import AdminReports from "@/components/admin-reports";
+import AdminPlayLounge from "@/components/admin-play-lounge";
 import AdminSellers, { type AdminSeller, type SellerProduct } from "@/components/admin-sellers";
 import AdminCoupons, { type AdminCoupon } from "@/components/admin-coupons";
 import type { AdminReview } from "@/components/admin-reviews";
+import { listAllPlayLoungePlayers } from "@/lib/play-lounge-server";
+import type { PlayLoungePlayerState } from "@/lib/play-lounge";
 import { getStoreRole } from "@/lib/supabase/roles";
 import { getStorefrontContent } from "@/lib/storefront-content-server";
 import { getAdminUser } from "@/lib/supabase/admin-user";
@@ -34,11 +37,12 @@ export default async function AdminPage() {
   let coupons: AdminCoupon[] = [];
   let sellers: AdminSeller[] = [];
   let reviews: AdminReview[] = [];
+  let playPlayers: PlayLoungePlayerState[] = [];
 
   try {
     const supabase = createAdminSupabase();
 
-    const [productResult, orderResult, returnResult, usersResult, couponResult, orderItemsResult, reviewsResult] =
+    const [productResult, orderResult, returnResult, usersResult, couponResult, orderItemsResult, reviewsResult, playPlayersResult] =
       await Promise.all([
         supabase
           .from("products")
@@ -70,9 +74,11 @@ export default async function AdminPage() {
           .order("created_at", { ascending: false })
           .limit(200)
           .then((res) => res, () => ({ data: [], error: null })),
+        listAllPlayLoungePlayers(),
       ]);
 
     reviews = (reviewsResult.data ?? []) as AdminReview[];
+    playPlayers = playPlayersResult ?? [];
 
     // 1. Seller Profiles & Map
     const { data: sellerProfiles } = await supabase
@@ -549,6 +555,8 @@ export default async function AdminPage() {
           />
         }
         reportPanel={<AdminReports orders={reportOrders} now={new Date().toISOString()} />}
+        playPanel={<AdminPlayLounge players={playPlayers} orders={reportOrders} />}
+        playPlayerCount={playPlayers.length}
         categories={storefrontContent.categories}
         storefrontSettings={storefrontContent.settings}
       />

@@ -5,6 +5,7 @@ import { createAdminSupabase } from "@/lib/supabase/admin";
 import { createRazorpay } from "@/lib/razorpay";
 import { evaluateBannerOffers } from "@/lib/hero-banners";
 import { getHeroBanners } from "@/lib/hero-banners-server";
+import { findPlayRewardByCode } from "@/lib/play-lounge-server";
 import { getPricingConfig } from "@/lib/pricing";
 
 export const runtime = "nodejs";
@@ -80,23 +81,38 @@ export async function POST(request: Request) {
       cartLines.push({ product: prod, quantity: item.quantity });
     }
 
-    // 2. Evaluate active Hero Banner Offers on server
+    // 2. Check if 7-Day Play Lounge 50% OFF Reward is applied (NO OTHER OFFERS STACK!)
+    const isPlayRewardCode = Boolean(parsed.data.couponCode?.startsWith("PLAY50-"));
+    const playReward = isPlayRewardCode && parsed.data.couponCode
+      ? await findPlayRewardByCode(parsed.data.couponCode)
+      : null;
+
+    if (isPlayRewardCode && (!playReward || playReward.redeemedAt)) {
+      return NextResponse.json(
+        { error: "This 7-Day Play Reward coupon is invalid or has already been redeemed." },
+        { status: 400 }
+      );
+    }
+
+    // Evaluate active Hero Banner Offers ONLY when 50% Play Reward is NOT active
     const offerProducts = allActiveProducts.map((p) => ({
       id: p.id,
       name: p.name,
       size: p.size || "50 ml",
       pricePaise: p.price_paise,
     }));
-    const bannerEval = evaluateBannerOffers(
-      cartLines.map((line) => ({
-        productId: line.product.id,
-        quantity: line.quantity,
-        pricePaise: line.product.price_paise,
-        size: line.product.size || "50 ml",
-      })),
-      offerProducts,
-      heroBanners
-    );
+    const bannerEval = playReward
+      ? { discountPaise: 0, appliedOffers: [], autoBonusFreeItems: [], nudges: [] }
+      : evaluateBannerOffers(
+          cartLines.map((line) => ({
+            productId: line.product.id,
+            quantity: line.quantity,
+            pricePaise: line.product.price_paise,
+            size: line.product.size || "50 ml",
+          })),
+          offerProducts,
+          heroBanners
+        );
 
     let bonusGiftPaise = 0;
     for (const bonus of bannerEval.autoBonusFreeItems) {
@@ -106,14 +122,19 @@ export async function POST(request: Request) {
       bonusGiftPaise += giftProd.price_paise * bonus.quantity;
     }
 
-    // 3. Compute subtotal + Banner Offer Discount + Optional Coupon Discount
+    // 3. Compute subtotal + Banner Offer Discount + Optional Coupon / 50% Play Reward Discount
     const subtotalPaise = cartLines.reduce((sum, line) => sum + line.product.price_paise * line.quantity, 0);
     const bannerDiscountPaise =
-      subtotalPaise > 100 ? Math.min(subtotalPaise - 100, bannerEval.discountPaise + bonusGiftPaise) : 0;
+      !playReward && subtotalPaise > 100
+        ? Math.min(subtotalPaise - 100, bannerEval.discountPaise + bonusGiftPaise)
+        : 0;
 
     let couponDiscountPaise = 0;
     let couponRow: { code?: string; discount_type?: string; discount_value?: number; maximum_discount_paise?: number | null } | null = null;
-    if (parsed.data.couponCode) {
+    if (playReward) {
+      couponRow = { code: playReward.code };
+      couponDiscountPaise = Math.min(Math.max(0, subtotalPaise - 100), Math.round(subtotalPaise * 0.5));
+    } else if (parsed.data.couponCode) {
       const { data: coupon } = await supabase
         .from("discount_coupons")
         .select("*")
@@ -176,7 +197,9 @@ export async function POST(request: Request) {
         shipping_address: {
           ...parsed.data.customer.address,
           coupon_code: couponRow?.code || null,
-          banner_offers: bannerEval.appliedOffers.map((o) => o.label),
+          play_reward_code: playReward?.code || null,
+          play_reward_player_id: playReward?.playerId || null,
+          banner_offers: playReward ? [] : bannerEval.appliedOffers.map((o) => o.label),
           banner_discount_paise: bannerDiscountPaise,
           discount_paise: discountPaise,
         },
@@ -206,7 +229,9 @@ export async function POST(request: Request) {
         shipping_address: {
           ...parsed.data.customer.address,
           coupon_code: couponRow?.code || null,
-          banner_offers: bannerEval.appliedOffers.map((o) => o.label),
+          play_reward_code: playReward?.code || null,
+          play_reward_player_id: playReward?.playerId || null,
+          banner_offers: playReward ? [] : bannerEval.appliedOffers.map((o) => o.label),
           banner_discount_paise: bannerDiscountPaise,
           discount_paise: discountPaise,
         },
@@ -247,7 +272,7 @@ export async function POST(request: Request) {
       seller_id: line.product.seller_id || null,
     }));
 
-    if (hasFreeGift) {
+    if (hasFreeGift && !playReward) {
       itemsToInsert.push({
         order_id: localOrderId,
         product_id: "free-10ml-gift",

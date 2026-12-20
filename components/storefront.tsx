@@ -739,7 +739,15 @@ export default function Storefront({
         <div className="collection-bottom"><span>{filteredProducts.length} PERFUMES TO EXPLORE</span><a href="#top">BACK TO TOP <ArrowRight size={14} /></a></div>
       </section>
 
-      <section className="story-section" id="ritual"><div className="story-mark">F.</div><div className="story-copy"><span className="eyebrow">A SCENT IS NEVER JUST A SCENT</span><h2>Made to be <em>remembered.</em></h2><p>Some things say everything without saying a word. Discover the notes, moods and small rituals that make a fragrance your own.</p></div><StoryExperienceCard products={products} /></section>
+      <section className="vault-studio-section" id="ritual">
+        <StoryExperienceCard
+          products={products}
+          onAddToBag={(product) => {
+            addProduct(product);
+            setCartOpen(true);
+          }}
+        />
+      </section>
 
       <section className="home-reviews-section" id="reviews">
         <div className="home-reviews-header">

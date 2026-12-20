@@ -140,6 +140,9 @@ export default function CheckoutForm({ items, enabled, initialCustomer, couponCo
             if (!verification.ok) throw new Error(result.error ?? "Payment confirmation is pending.");
             try {
               localStorage.removeItem("flovexa-cart");
+              if (couponCode?.startsWith("PLAY50-")) {
+                localStorage.removeItem("flovexa-play-reward-code");
+              }
               window.dispatchEvent(new Event("storage"));
             } catch {
               // storage error ignored

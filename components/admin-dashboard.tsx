@@ -18,6 +18,7 @@ import {
   ExternalLink,
   Eye,
   FileSpreadsheet,
+  Gamepad2,
   ImagePlus,
   LayoutDashboard,
   Package,
@@ -154,6 +155,8 @@ export default function AdminDashboard({
   couponPanel,
   sellerPanel,
   reportPanel,
+  playPanel,
+  playPlayerCount = 0,
   reviews = [],
   reviewPanel,
   categories,
@@ -169,6 +172,8 @@ export default function AdminDashboard({
   couponPanel: ReactNode;
   sellerPanel: ReactNode;
   reportPanel: ReactNode;
+  playPanel?: ReactNode;
+  playPlayerCount?: number;
   reviews?: AdminReview[];
   reviewPanel?: ReactNode;
   categories: string[];
@@ -176,7 +181,7 @@ export default function AdminDashboard({
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<
-    "overview" | "orders" | "products" | "sellers" | "customers" | "returns" | "reports" | "storefront" | "promotions" | "reviews"
+    "overview" | "orders" | "products" | "sellers" | "customers" | "returns" | "reports" | "play" | "storefront" | "promotions" | "reviews"
   >("overview");
   const [products, setProducts] = useState(initialProducts);
   const [orders, setOrders] = useState(initialOrders);
@@ -680,6 +685,16 @@ export default function AdminDashboard({
         </button>
 
         <button
+          className={tab === "play" ? "active" : ""}
+          onClick={() => {
+            setTab("play");
+            setMessage("");
+          }}
+        >
+          <Gamepad2 size={16} /> Play Challenge <span>{playPlayerCount}</span>
+        </button>
+
+        <button
           className={tab === "promotions" ? "active" : ""}
           onClick={() => {
             setTab("promotions");
@@ -736,6 +751,8 @@ export default function AdminDashboard({
                 ? "Return Requests"
                 : tab === "reports"
                 ? "Perfume & Offer Analytics"
+                : tab === "play"
+                ? "7-Day Play Challenge & 50% Orders"
                 : tab === "promotions"
                 ? "Promotions & Coupons"
                 : tab === "reviews"
@@ -757,6 +774,8 @@ export default function AdminDashboard({
                 ? "Inspect and resolve return requests submitted by verified buyers."
                 : tab === "reports"
                 ? "Complete breakdown of perfumes sold with offer vs without offer, top performing offers, and sales graphs."
+                : tab === "play"
+                ? "Track active 7-day coin challenge players, daily streaks, and perfumes purchased with the 50% OFF play reward."
                 : tab === "promotions"
                 ? "Configure promotional discount vouchers and coupon redemption rules."
                 : tab === "reviews"
@@ -2038,6 +2057,11 @@ export default function AdminDashboard({
             TAB 7: FINANCIAL REPORTS
            ========================================================================= */}
         {tab === "reports" && reportPanel}
+
+        {/* =========================================================================
+            TAB 7B: 7-DAY PLAY CHALLENGE ANALYTICS
+           ========================================================================= */}
+        {tab === "play" && playPanel}
 
         {/* =========================================================================
             TAB 8: PROMOTIONS & COUPONS

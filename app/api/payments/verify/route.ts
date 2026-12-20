@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { createRazorpay } from "@/lib/razorpay";
+import { markPlayRewardRedeemed } from "@/lib/play-lounge-server";
 import { sendOrderEmail } from "@/lib/order-email";
 
 export const runtime = "nodejs";
@@ -74,6 +75,16 @@ export async function POST(request: Request) {
         .select("id, order_number, customer_name, email, phone, shipping_address, total_paise, status, payment_status, created_at, tracking_carrier, tracking_number, tracking_url, order_items(product_name, size, quantity, unit_price_paise, line_total_paise)")
         .eq("id", localOrderId)
         .single();
+
+      try {
+        const addr = (order.shipping_address ?? {}) as Record<string, unknown>;
+        const playRewardCode = typeof addr.play_reward_code === "string" ? addr.play_reward_code : null;
+        if (playRewardCode) {
+          await markPlayRewardRedeemed(playRewardCode, order.order_number, order.total_paise);
+        }
+      } catch (playErr) {
+        console.warn("Play reward mark redeemed warning:", playErr instanceof Error ? playErr.message : "unknown");
+      }
 
       try {
         await sendOrderEmail(localOrderId, "order_confirmation");

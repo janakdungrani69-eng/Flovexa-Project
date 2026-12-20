@@ -33,9 +33,9 @@ function parseCart(value?: string): CartLine[] {
   } catch { return []; }
 }
 
-export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ items?: string }> }) {
+export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ items?: string; coupon?: string }> }) {
   // Guest and signed-in checkout supported on all devices (mobile, tablet, desktop)
-  const [{ items }, products, heroBanners, user] = await Promise.all([
+  const [{ items, coupon }, products, heroBanners, user] = await Promise.all([
     searchParams,
     getProducts(),
     getHeroBanners(),
@@ -95,6 +95,10 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
     heroBanners
   );
 
+  const regularSubtotalPaise = lines
+    .filter((l) => l.product.id !== "free-10ml-gift" && l.product.pricePaise > 0)
+    .reduce((sum, line) => sum + line.product.pricePaise * line.quantity, 0);
+
   let bonusGiftPaise = 0;
   for (const bonus of bannerEval.autoBonusFreeItems) {
     const giftProd = products.find((p) => p.id === bonus.productId);
@@ -144,11 +148,13 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
       items={requested}
       lines={lines}
       subtotalPaise={subtotal}
+      regularSubtotalPaise={regularSubtotalPaise}
       bannerDiscountPaise={bannerDiscountPaise}
       bannerOfferLabels={bannerOfferLabels}
       pricing={pricing}
       enabled={checkoutReady}
       initialCustomer={initialCustomer}
+      initialCouponCode={typeof coupon === "string" ? coupon.trim().toUpperCase() : ""}
     />
     <footer className="checkout-footer"><span>© {new Date().getFullYear()} FLOVEXA PERFUMES</span><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/returns">Returns</Link></footer>
   </main>;
