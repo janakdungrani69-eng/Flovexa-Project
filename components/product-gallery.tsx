@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Product } from "@/lib/products";
@@ -22,33 +22,44 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
       ? [product.imageUrl]
       : [];
 
-  const galleryImages: GalleryImage[] =
-    userImages.length > 0
-      ? userImages.map((url, idx) => ({
-          url,
-          label: idx === 0 ? "Signature Bottle" : `View 0${idx + 1}`,
-        }))
-      : [
-          {
-            url: "/products/flovexa-luxury-box.jpg",
-            label: "Signature Packaging",
-          },
-        ];
+  const galleryImages: GalleryImage[] = useMemo(
+    () =>
+      userImages.length > 0
+        ? userImages.map((url, idx) => ({
+            url,
+            label: idx === 0 ? "Signature Bottle" : `View 0${idx + 1}`,
+          }))
+        : [
+            {
+              url: "/products/flovexa-luxury-box.jpg",
+              label: "Signature Packaging",
+            },
+          ],
+    [userImages]
+  );
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [startIndex, setStartIndex] = useState(0);
-  const [selectedSize, setSelectedSize] = useState<string>(
-    product.variants?.[0]?.size || product.size || "50 ml"
-  );
+  const [variantSizeOverride, setVariantSizeOverride] = useState<string | null>(null);
+  const selectedSize = variantSizeOverride ?? (product.variants?.[0]?.size || product.size || "50 ml");
   const touchStartXRef = useRef<number | null>(null);
 
   const totalImages = galleryImages.length;
   const maxStartIndex = Math.max(0, totalImages - 3);
 
-  // Keep selected size in sync if product prop updates
-  useEffect(() => {
-    setSelectedSize(product.variants?.[0]?.size || product.size || "50 ml");
-  }, [product.size, product.variants]);
+  const selectImage = useCallback(
+    (index: number) => {
+      setActiveIndex(index);
+      if (totalImages > 3) {
+        setStartIndex((curStart) => {
+          if (index < curStart) return index;
+          if (index > curStart + 2) return Math.min(maxStartIndex, index - 2);
+          return curStart;
+        });
+      }
+    },
+    [totalImages, maxStartIndex]
+  );
 
   // Sync activeIndex & selected size with custom events from purchase panel
   useEffect(() => {
@@ -56,11 +67,7 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
       const custom = e as CustomEvent<{ imageUrl?: string }>;
       if (custom.detail?.imageUrl) {
         const found = galleryImages.findIndex((img) => img.url === custom.detail?.imageUrl);
-        if (found !== -1) {
-          selectImage(found);
-        } else {
-          selectImage(0);
-        }
+        selectImage(found !== -1 ? found : 0);
       } else {
         selectImage(0);
       }
@@ -69,15 +76,11 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
     const variantHandler = (e: Event) => {
       const custom = e as CustomEvent<{ size?: string; imageUrl?: string }>;
       if (custom.detail?.size) {
-        setSelectedSize(custom.detail.size);
+        setVariantSizeOverride(custom.detail.size);
       }
       if (custom.detail?.imageUrl) {
         const found = galleryImages.findIndex((img) => img.url === custom.detail?.imageUrl);
-        if (found !== -1) {
-          selectImage(found);
-        } else {
-          selectImage(0);
-        }
+        selectImage(found !== -1 ? found : 0);
       } else {
         selectImage(0);
       }
@@ -89,19 +92,7 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
       window.removeEventListener("flovexa-select-image", handler);
       window.removeEventListener("flovexa-select-variant", variantHandler);
     };
-  }, [galleryImages, startIndex, maxStartIndex]);
-
-  // Select image and auto-shift viewport so active item is visible
-  const selectImage = (index: number) => {
-    setActiveIndex(index);
-    if (totalImages > 3) {
-      if (index < startIndex) {
-        setStartIndex(index);
-      } else if (index > startIndex + 2) {
-        setStartIndex(Math.min(maxStartIndex, index - 2));
-      }
-    }
-  };
+  }, [galleryImages, selectImage]);
 
   // Click Right Icon on thumbnails (Next)
   const handleNext = () => {
@@ -178,22 +169,12 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
 
   return (
     <div className="product-visual-panel">
-      {/* Main Large Image with Ambient Blurred Backdrop */}
+      {/* Main Large Image — Auto-adapts cleanly to any image aspect ratio with zero side bars */}
       <div
         className="product-bottle-wrap"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        <div className="product-bottle-backdrop" aria-hidden="true">
-          <Image
-            src={activeImage.url}
-            alt=""
-            fill
-            className="product-backdrop-img"
-            unoptimized
-          />
-          <div className="product-backdrop-scrim" />
-        </div>
         <Image
           src={activeImage.url}
           alt={`${product.name} - ${activeImage.label}`}
