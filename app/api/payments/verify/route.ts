@@ -82,6 +82,25 @@ export async function POST(request: Request) {
         if (playRewardCode) {
           await markPlayRewardRedeemed(playRewardCode, order.order_number, order.total_paise);
         }
+        const appliedCouponCode =
+          typeof addr.coupon_code === "string" ? addr.coupon_code.trim().toUpperCase() : null;
+        if (
+          appliedCouponCode &&
+          !appliedCouponCode.startsWith("PLAY50-") &&
+          order.payment_status !== "captured"
+        ) {
+          const { data: couponRow } = await supabase
+            .from("discount_coupons")
+            .select("id, usage_count")
+            .eq("code", appliedCouponCode)
+            .maybeSingle();
+          if (couponRow) {
+            await supabase
+              .from("discount_coupons")
+              .update({ usage_count: (couponRow.usage_count ?? 0) + 1 })
+              .eq("id", couponRow.id);
+          }
+        }
       } catch (playErr) {
         console.warn("Play reward mark redeemed warning:", playErr instanceof Error ? playErr.message : "unknown");
       }

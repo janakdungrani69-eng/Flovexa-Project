@@ -142,19 +142,39 @@ export async function POST(request: Request) {
         .eq("active", true)
         .maybeSingle();
 
-      if (coupon) {
-        couponRow = coupon;
-        const postBannerSubtotal = Math.max(0, subtotalPaise - bannerDiscountPaise);
-        if (coupon.discount_type === "percentage") {
-          couponDiscountPaise = Math.round((postBannerSubtotal * coupon.discount_value) / 100);
-        } else {
-          couponDiscountPaise = coupon.discount_value;
-        }
-        if (coupon.maximum_discount_paise) {
-          couponDiscountPaise = Math.min(couponDiscountPaise, coupon.maximum_discount_paise);
-        }
-        couponDiscountPaise = Math.min(couponDiscountPaise, Math.max(0, postBannerSubtotal - 100));
+      const nowMs = Date.now();
+      const postBannerSubtotal = Math.max(0, subtotalPaise - bannerDiscountPaise);
+      if (
+        !coupon ||
+        Date.parse(coupon.starts_at) > nowMs ||
+        (coupon.expires_at && Date.parse(coupon.expires_at) <= nowMs) ||
+        (coupon.usage_limit !== null && coupon.usage_count >= coupon.usage_limit)
+      ) {
+        return NextResponse.json(
+          { error: "This coupon code is invalid, expired, or no longer available." },
+          { status: 400 }
+        );
       }
+
+      if (postBannerSubtotal < coupon.minimum_order_paise) {
+        return NextResponse.json(
+          {
+            error: `Add items worth ₹${Math.ceil((coupon.minimum_order_paise - postBannerSubtotal) / 100)} more to use this coupon.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      couponRow = coupon;
+      if (coupon.discount_type === "percentage") {
+        couponDiscountPaise = Math.round((postBannerSubtotal * coupon.discount_value) / 100);
+      } else {
+        couponDiscountPaise = coupon.discount_value;
+      }
+      if (coupon.maximum_discount_paise) {
+        couponDiscountPaise = Math.min(couponDiscountPaise, coupon.maximum_discount_paise);
+      }
+      couponDiscountPaise = Math.min(couponDiscountPaise, Math.max(0, postBannerSubtotal - 100));
     }
 
     const discountPaise = Math.min(Math.max(0, subtotalPaise - 100), bannerDiscountPaise + couponDiscountPaise);
