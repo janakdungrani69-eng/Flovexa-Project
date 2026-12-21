@@ -178,12 +178,22 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
 
   return (
     <div className="product-visual-panel">
-      {/* Main Large Image */}
+      {/* Main Large Image with Ambient Blurred Backdrop */}
       <div
         className="product-bottle-wrap"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
+        <div className="product-bottle-backdrop" aria-hidden="true">
+          <Image
+            src={activeImage.url}
+            alt=""
+            fill
+            className="product-backdrop-img"
+            unoptimized
+          />
+          <div className="product-backdrop-scrim" />
+        </div>
         <Image
           src={activeImage.url}
           alt={`${product.name} - ${activeImage.label}`}

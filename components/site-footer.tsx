@@ -4,11 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Mail, MapPin, Package, Phone } from "lucide-react";
 
-export default function SiteFooter({
-  onSelectCategory,
-}: {
-  onSelectCategory?: (category: string) => void;
-}) {
+export default function SiteFooter() {
   return (
     <footer className="site-footer">
       <div className="footer-top">
@@ -23,13 +19,6 @@ export default function SiteFooter({
           <div className="footer-tagline">SCENTS THAT STAY</div>
 
           <div className="footer-contact-list">
-            <div className="footer-contact-item f-addr-item">
-              <MapPin size={13} className="f-icon-svg" />
-              <span className="f-addr-text">
-                21, Ramdev Row-House Shopping, Opp. Shivdhara Society,<br className="f-addr-br" />
-                Rajmandir Rd, <span className="no-orphan">Surat – 395006</span>
-              </span>
-            </div>
             <div className="footer-contact-item">
               <Phone size={13} className="f-icon-svg" />
               <span>
@@ -48,31 +37,18 @@ export default function SiteFooter({
               <Package size={13} className="f-icon-svg" />
               <span>Packed &amp; Marketed by: <strong>FLOVEXA</strong></span>
             </div>
+            <div className="footer-contact-item f-addr-item">
+              <MapPin size={13} className="f-icon-svg" />
+              <span className="f-addr-text">
+                21, Ramdev Row-House Shopping, Opp. Shivdhara Society, Rajmandir Rd, Surat – 395006
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* 2. Collection & Navigation */}
-        <div className="footer-column">
-          <span>COLLECTION</span>
-          <Link
-            href="/store#collection"
-            onClick={() => onSelectCategory?.("All perfumes")}
-          >
-            Shop all perfumes
-          </Link>
-          <Link
-            href="/store#collection"
-            onClick={() => onSelectCategory?.("All perfumes")}
-          >
-            Signature Eau de Parfum
-          </Link>
-          <Link href="/about">Our story</Link>
-        </div>
-
-        {/* 3. Care & Policies */}
+        {/* 2. Care & Policies */}
         <div className="footer-column">
           <span>HELP &amp; POLICIES</span>
-          <Link href="/orders">Track your order</Link>
           <Link href="/shipping">Shipping &amp; delivery</Link>
           <Link href="/returns">Cancellations &amp; returns</Link>
           <Link href="/privacy">Privacy policy</Link>

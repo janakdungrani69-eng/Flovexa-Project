@@ -8393,19 +8393,22 @@
    FLOVEXA LUXURY FOOTER ENHANCEMENTS (ONLY INSTAGRAM QR & CLEAN BRANDING)
    ========================================================================== */
 .site-footer {
-  background: #14110d !important;
+  background: radial-gradient(circle at 50% 0%, #211a13 0%, #14110d 72%) !important;
   color: #e5ddcf;
-  border-top: 1px solid rgba(201, 170, 126, 0.22);
-  padding: 36px max(32px, calc((100vw - var(--page)) / 2)) 0 !important;
+  border-top: 1px solid rgba(201, 170, 126, 0.28);
+  padding: 26px max(24px, calc((100vw - var(--page, 1320px)) / 2 + 24px)) 0 !important;
 }
 
 .footer-top {
+  max-width: 100%;
+  margin: 0 auto;
   display: grid !important;
-  grid-template-columns: 2.2fr 1fr 1.1fr 1fr !important;
-  gap: 36px !important;
-  padding-bottom: 28px !important;
+  grid-template-columns: minmax(340px, 1.35fr) minmax(180px, 0.75fr) auto !important;
+  justify-content: space-between !important;
+  gap: 28px 40px !important;
+  padding-bottom: 20px !important;
   align-items: start !important;
-  border-bottom: 1px solid rgba(201, 170, 126, 0.16) !important;
+  border-bottom: 1px solid rgba(201, 170, 126, 0.18) !important;
 }
 
 .footer-brand-title {
@@ -8415,15 +8418,23 @@
 }
 
 .footer-brand-title .wordmark {
-  font-size: 21px !important;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: baseline !important;
+  text-align: left !important;
+  font-size: 22px !important;
   letter-spacing: 0.16em !important;
   color: #ffffff !important;
   text-decoration: none;
 }
 
 .footer-brand-title .wordmark span {
+  display: inline !important;
+  width: auto !important;
   color: #c9aa7e !important;
-  margin-left: 5px;
+  margin: 0 0 0 8px !important;
+  font-size: 10px !important;
+  letter-spacing: 0.28em !important;
 }
 
 .footer-brand-title .reg-badge {
@@ -8431,23 +8442,24 @@
   color: #c9aa7e;
   vertical-align: super;
   font-weight: 700;
+  margin-left: 2px;
 }
 
 .footer-tagline {
   font-family: var(--serif, Georgia, serif);
-  font-size: 10.5px;
-  letter-spacing: 0.26em;
+  font-size: 10px;
+  letter-spacing: 0.28em;
   text-transform: uppercase;
   color: #c9aa7e;
   font-weight: 600;
-  margin: 3px 0 12px;
+  margin: 5px 0 14px;
 }
 
 .footer-contact-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: 11.5px;
+  gap: 7px;
+  font-size: 12px;
   color: #b8aba0;
 }
 
@@ -8481,13 +8493,20 @@
 }
 
 .footer-contact-item .f-wa-link {
-  color: #25d366;
+  color: #e0bd85;
   font-weight: 600;
 }
 
 .f-addr-text {
   line-height: 1.45;
   color: #b8aba0;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .f-addr-text {
+    white-space: normal;
+  }
 }
 
 .no-orphan {
@@ -8498,21 +8517,21 @@
 .footer-column {
   display: flex !important;
   flex-direction: column !important;
-  gap: 9px !important;
+  gap: 10px !important;
 }
 
 .footer-column > span {
   display: block;
-  font-size: 9px;
+  font-size: 9.5px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: #c9aa7e;
   font-weight: 700;
-  margin-bottom: 12px !important;
+  margin-bottom: 10px !important;
 }
 
 .footer-column a {
-  font-size: 11.5px !important;
+  font-size: 12px !important;
   color: #d4ccbf !important;
   line-height: 1.45;
   text-decoration: none;
@@ -8527,7 +8546,8 @@
 .footer-insta-column {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  text-align: center;
 }
 
 .footer-qr-card-wrap {
@@ -8535,11 +8555,11 @@
   flex-direction: column;
   align-items: center;
   text-decoration: none;
-  background: #181410;
-  border: 1px solid rgba(201, 170, 126, 0.32);
-  border-radius: 10px;
-  padding: 6px 8px 7px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  background: #1b1611;
+  border: 1px solid rgba(201, 170, 126, 0.36);
+  border-radius: 12px;
+  padding: 7px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   width: fit-content;
 }
@@ -8547,13 +8567,15 @@
 .footer-qr-card-wrap:hover {
   transform: translateY(-2px);
   border-color: #c9aa7e;
-  box-shadow: 0 6px 18px rgba(201, 170, 126, 0.2);
+  box-shadow: 0 10px 24px rgba(201, 170, 126, 0.22);
 }
 
 .footer-qr-img {
-  width: 80px;
-  height: 80px;
-  border-radius: 6px;
+  width: 68px;
+  height: 68px;
+  padding: 4px;
+  background: #ffffff;
+  border-radius: 7px;
   display: block;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
   transition: transform 0.2s ease;
@@ -8568,11 +8590,11 @@
   align-items: center;
   gap: 5px;
   margin-top: 6px;
-  padding: 4px 9px;
-  background: linear-gradient(135deg, #231c15, #35281d);
-  border: 1px solid rgba(201, 170, 126, 0.65);
-  border-radius: 12px;
-  color: #e5cdab !important;
+  padding: 4px 10px;
+  background: linear-gradient(135deg, #271f17, #382b1e);
+  border: 1px solid rgba(201, 170, 126, 0.58);
+  border-radius: 999px;
+  color: #f0d7b1 !important;
   font-size: 9.5px;
   font-weight: 600;
   text-decoration: none;
@@ -8592,7 +8614,9 @@
 
 /* Footer Bottom Bar with Centered THANK YOU */
 .footer-bottom {
-  min-height: 44px !important;
+  max-width: 100%;
+  margin: 0 auto;
+  min-height: 40px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
@@ -8612,21 +8636,14 @@
   text-transform: uppercase;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1020px) {
   .footer-top {
     grid-template-columns: 1fr 1fr !important;
-    gap: 32px 24px !important;
+    justify-content: stretch !important;
+    gap: 28px 24px !important;
   }
   .footer-brand-block {
     grid-column: 1 / -1 !important;
-  }
-  .footer-insta-column {
-    grid-column: 1 / -1 !important;
-    align-items: center !important;
-    text-align: center !important;
-  }
-  .footer-qr-card-wrap {
-    margin: 0 auto !important;
   }
 }
 
@@ -9459,15 +9476,8 @@ html, body {
   }
 
   .footer-insta-column {
-    grid-column: 1 / -1 !important;
-    border-top: 1px solid rgba(201, 170, 126, 0.14) !important;
-    padding-top: 20px !important;
-    align-items: center !important;
-    text-align: center !important;
-  }
-
-  .footer-qr-card-wrap {
-    margin: 0 auto !important;
+    align-items: flex-start !important;
+    text-align: left !important;
   }
 
   /* Bottom Bar with Centered Thank You */
@@ -10549,7 +10559,7 @@ html, body {
   height: 100%;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1020px) {
   .admin-charts-grid {
     grid-template-columns: 1fr;
   }

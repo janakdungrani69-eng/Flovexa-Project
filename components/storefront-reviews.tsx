@@ -96,54 +96,54 @@ export default function StorefrontReviews({
         </div>
       </div>
 
-      {/* STATE A: AWAITING FIRST DELIVERED ORDER RATING (Architectural 3-Step Craftsmanship Ledger) */}
+      {/* STATE A: EMPTY / WELCOMING DISPLAY WHEN NO REVIEWS YET */}
       {visiblePool.length === 0 ? (
         <div className="rev-protocol-grid">
           <aside className="rev-jewel-crest">
             <div className="rev-crest-ring" aria-hidden="true">
               <Award size={26} />
             </div>
-            <span className="rev-crest-tag">100% AUTHENTICITY SEAL</span>
-            <h3>Zero Unverified Reviews</h3>
+            <span className="rev-crest-tag">CUSTOMER EXPERIENCE</span>
+            <h3>Authentic Fragrance Reviews</h3>
             <p>
-              Unlike open review boards, Flovexa locks ratings until a parcel is officially confirmed delivered.
+              See real star ratings and impressions shared by Flovexa customers across India.
             </p>
             <div className="rev-crest-stars">
               {[1, 2, 3, 4, 5].map((s) => (
                 <Star key={s} size={14} fill="#e8c37e" color="#e8c37e" />
               ))}
-              <span>Awaiting First Patron Rating</span>
+              <span>Live Ratings Showcase</span>
             </div>
           </aside>
 
           <div className="rev-steps-trio">
             <article className="rev-step-card">
               <span className="rev-step-index">01</span>
-              <h4>Acquire Your Scent</h4>
+              <h4>Pure Fragrance Craft</h4>
               <p>
-                Order any signature Eau de Parfum and track live courier or hand-delivery progress.
+                Every Flovexa bottle is blended in small batches with rich European oil extracts.
               </p>
             </article>
 
             <article className="rev-step-card">
               <span className="rev-step-index">02</span>
-              <h4>Instant Unlock at Delivery</h4>
+              <h4>Real Customer Ratings</h4>
               <p>
-                Once marked delivered, tap 1–5 stars (plus an optional note) directly inside My Account or Order Tracking.
+                Ratings from verified buyers help new shoppers pick the right signature scent with confidence.
               </p>
             </article>
 
             <article className="rev-step-card">
               <span className="rev-step-index">03</span>
-              <h4>Live Patron Breakdown</h4>
+              <h4>Live Star Breakdown</h4>
               <p>
-                Every verified rating automatically updates our live star breakdown and patron gallery right here.
+                5★ to 1★ breakdowns and buyer impressions appear here automatically as reviews come in.
               </p>
             </article>
           </div>
         </div>
       ) : (
-        /* STATE B: LIVE VERIFIED PATRON REVIEWS + INTERACTIVE JEWEL BREAKDOWN */
+        /* STATE B: LIVE CUSTOMER REVIEWS + INTERACTIVE JEWEL BREAKDOWN */
         <div
           className="rev-atelier-grid"
           style={!showSummarySidebar ? { gridTemplateColumns: "1fr" } : undefined}
@@ -165,7 +165,7 @@ export default function StorefrontReviews({
                       ))}
                     </div>
                     <small>
-                      {stats.total} Verified Order Review{stats.total === 1 ? "" : "s"}
+                      {stats.total} Customer Review{stats.total === 1 ? "" : "s"}
                     </small>
                   </div>
                 </div>
@@ -195,7 +195,7 @@ export default function StorefrontReviews({
 
               <div className="rev-recommend-foot">
                 <Sparkles size={13} />
-                <span>{stats.recommendPct}% patrons rated 4★ or 5★</span>
+                <span>{stats.recommendPct}% customers rated 4★ or 5★</span>
               </div>
             </aside>
           )}
@@ -228,7 +228,7 @@ export default function StorefrontReviews({
 
             {filteredReviews.length === 0 ? (
               <div className="rev-filter-empty">
-                <p>No delivered reviews match this filter yet.</p>
+                <p>No reviews match this filter yet.</p>
                 <button
                   type="button"
                   className="rev-reset-filter-btn"
@@ -237,7 +237,7 @@ export default function StorefrontReviews({
                     setSelectedProduct("ALL");
                   }}
                 >
-                  Show All Verified Reviews
+                  Show All Reviews
                 </button>
               </div>
             ) : (
@@ -271,7 +271,7 @@ export default function StorefrontReviews({
                       <p className="rev-card-quote">{item.quote}</p>
                     ) : (
                       <p className="rev-card-quote rev-card-quote--stars-only">
-                        Confirmed {item.rating}/5 ★ rating submitted upon parcel delivery
+                        Rated {item.rating}/5 ★
                       </p>
                     )}
 
@@ -280,7 +280,7 @@ export default function StorefrontReviews({
                       <div className="rev-author-meta">
                         <strong>{item.author}</strong>
                         <span>
-                          <Check size={11} /> Verified Delivery · {item.city || "India"}
+                          <Check size={11} /> Verified Buyer · {item.city || "India"}
                         </span>
                       </div>
                       {item.date && (

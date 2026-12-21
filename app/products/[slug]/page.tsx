@@ -93,7 +93,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         <ProductGallery product={product} />
 
         <div className="product-info-panel">
-          <ProductPurchasePanel product={product} />
+          <ProductPurchasePanel product={product} verifiedReviews={verifiedReviews} />
         </div>
       </section>
 

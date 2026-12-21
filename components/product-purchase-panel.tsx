@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, Gift, Sparkles } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Gift, ShieldCheck, Sparkles, Star } from "lucide-react";
 import type { Product } from "@/lib/products";
 
 export function parseProductTitle(rawName: string, defaultConcentration?: string) {
@@ -66,7 +66,21 @@ function getTitleScaleClass(name: string): string {
   return "title-short";
 }
 
-export default function ProductPurchasePanel({ product }: { product: Product }) {
+type PurchaseCartItem = {
+  productId: string;
+  variantId?: string;
+  size?: string;
+  quantity: number;
+  isGift?: boolean;
+};
+
+export default function ProductPurchasePanel({
+  product,
+  verifiedReviews = [],
+}: {
+  product: Product;
+  verifiedReviews?: Array<{ rating: number }>;
+}) {
   const router = useRouter();
 
   const isFragranceOil = product.category === "Fragrance" || product.concentration.includes("Oil");
@@ -118,7 +132,7 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
   }, [selectedVariant, product]);
 
   const [quantity, setQuantity] = useState(1);
-  const [addPodChecked, setAddPodChecked] = useState(false);
+  const [addPodChecked, setAddPodChecked] = useState(true);
   const [addedNotice, setAddedNotice] = useState(false);
 
   // Parse title cleanly to separate brand, fragrance name, and concentration
@@ -127,15 +141,19 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
   }, [product.name, product.concentration]);
 
   const pricePaise = selectedVariant.pricePaise;
+  const formattedPrice = `₹${Math.round(pricePaise / 100).toLocaleString("en-IN")}`;
+  const compareAtPaise = selectedVariant.compareAtPaise ?? 0;
+  const savingsPct =
+    compareAtPaise > pricePaise
+      ? Math.round(((compareAtPaise - pricePaise) / compareAtPaise) * 100)
+      : 0;
 
-  const formattedPrice = useMemo(() => {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(pricePaise / 100).replace("₹", "Rs. ");
-  }, [pricePaise]);
+  const reviewSummary = useMemo(() => {
+    const count = verifiedReviews.length;
+    if (count === 0) return { count: 0, avg: 0 };
+    const sum = verifiedReviews.reduce((acc, r) => acc + (r.rating || 5), 0);
+    return { count, avg: Number((sum / count).toFixed(1)) };
+  }, [verifiedReviews]);
 
   useEffect(() => {
     router.prefetch("/checkout");
@@ -148,23 +166,24 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
   function handleAddToCart() {
     try {
       const stored = JSON.parse(localStorage.getItem("flovexa-cart") ?? "[]");
-      const cart: Array<{ productId: string; quantity: number }> = Array.isArray(stored) ? stored : [];
+      const cart: PurchaseCartItem[] = Array.isArray(stored) ? stored : [];
 
-      // Add main perfume with exact size & variant
-      const cartKey = `${product.id}-${selectedVariant.size}`;
-      const existing = cart.find((item: any) => (item.variantId ? item.variantId === selectedVariant.id : item.productId === product.id && item.size === selectedVariant.size));
+      const existing = cart.find((item) =>
+        item.variantId
+          ? item.variantId === selectedVariant.id
+          : item.productId === product.id && item.size === selectedVariant.size
+      );
       const nextCart = existing
-        ? cart.map((item: any) => (item === existing ? { ...item, quantity: item.quantity + quantity } : item))
+        ? cart.map((item) => (item === existing ? { ...item, quantity: item.quantity + quantity } : item))
         : [...cart, { productId: product.id, variantId: selectedVariant.id, size: selectedVariant.size, quantity }];
 
-      // If free 10ml gift is selected, add complimentary 10ml flacon
       if (addPodChecked) {
-        const giftExisting = nextCart.find((item: any) => item.productId === "free-10ml-gift");
+        const giftExisting = nextCart.find((item) => item.productId === "free-10ml-gift");
         if (!giftExisting) {
           nextCart.push({ productId: "free-10ml-gift", size: "10 ml", quantity: 1, isGift: true });
         }
       } else {
-        const filtered = nextCart.filter((item: any) => item.productId !== "free-10ml-gift");
+        const filtered = nextCart.filter((item) => item.productId !== "free-10ml-gift");
         nextCart.length = 0;
         nextCart.push(...filtered);
       }
@@ -173,7 +192,6 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
       setAddedNotice(true);
       window.setTimeout(() => setAddedNotice(false), 2400);
 
-      // Dispatch custom storage event for sync & notify header drawer
       window.dispatchEvent(new Event("storage"));
       window.dispatchEvent(new CustomEvent("flovexa-cart-updated", { detail: { openDrawer: true } }));
     } catch {
@@ -183,18 +201,17 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
 
   function handleBuyItNow() {
     try {
-      const checkoutItems: Array<{ productId: string; variantId?: string; size?: string; quantity: number }> = [
+      const checkoutItems: PurchaseCartItem[] = [
         { productId: product.id, variantId: selectedVariant.id, size: selectedVariant.size, quantity },
       ];
       if (addPodChecked) {
-        checkoutItems.push({ productId: "free-10ml-gift", size: "10 ml", quantity: 1, isGift: true } as any);
+        checkoutItems.push({ productId: "free-10ml-gift", size: "10 ml", quantity: 1, isGift: true });
       }
 
-      // Also save to cart
       const stored = JSON.parse(localStorage.getItem("flovexa-cart") ?? "[]");
-      const cart = Array.isArray(stored) ? stored : [];
+      const cart: PurchaseCartItem[] = Array.isArray(stored) ? stored : [];
       for (const item of checkoutItems) {
-        const exist = cart.find((c: { productId: string }) => c.productId === item.productId);
+        const exist = cart.find((c) => c.productId === item.productId);
         if (exist) exist.quantity += item.quantity;
         else cart.push(item);
       }
@@ -219,19 +236,49 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
         )}
       </div>
 
-      {/* 2. Rating & Reviews */}
+      {/* 2. Authentic Verified Order Rating Row */}
       <div className="purchase-rating-row">
-        <span className="purchase-stars">★★★★★</span>
-        <span className="purchase-rating-score">4.63</span>
-        <span className="purchase-rating-pipe">|</span>
-        <span className="purchase-rating-reviews">161 reviews</span>
+        {reviewSummary.count > 0 ? (
+          <>
+            <span className="purchase-stars" style={{ display: "inline-flex", gap: 2 }}>
+              {[1, 2, 3, 4, 5].map((s) => (
+                <Star
+                  key={s}
+                  size={15}
+                  fill={reviewSummary.avg >= s - 0.3 ? "#c9963f" : "transparent"}
+                  color="#c9963f"
+                />
+              ))}
+            </span>
+            <span className="purchase-rating-score">{reviewSummary.avg}</span>
+            <span className="purchase-rating-pipe">|</span>
+            <span className="purchase-rating-reviews">
+              {reviewSummary.count} review{reviewSummary.count === 1 ? "" : "s"}
+            </span>
+          </>
+        ) : (
+          <span
+            className="purchase-rating-reviews"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: "#6b5a46",
+            }}
+          >
+            <ShieldCheck size={14} color="#aa8050" />
+            <span>Handcrafted Artisanal Fragrance · Small-Batch Blend</span>
+          </span>
+        )}
       </div>
 
       {/* 3. Feature Pills */}
       <div className="purchase-pills-row">
         <div className="purchase-feature-pill">Built for Indian Weather</div>
         <div className="purchase-feature-pill">
-          {isFragranceOil ? "100% Pure Fragrance Oil" : "50% Oil Concentration"}
+          {isFragranceOil ? "100% Pure Fragrance Oil" : "25–30% Pure Perfume Oil"}
         </div>
       </div>
 
@@ -331,22 +378,26 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
         </div>
       )}
 
-      {/* 5. Main Price & Strikethrough MRP */}
-      <div className="purchase-main-price-row" style={{ display: "flex", alignItems: "baseline", gap: "12px", margin: "16px 0 10px" }}>
+      {/* 5. Main Price & Savings */}
+      <div className="purchase-main-price-row">
         <span className="purchase-main-price">{formattedPrice}</span>
-        {selectedVariant.compareAtPaise && selectedVariant.compareAtPaise > selectedVariant.pricePaise && (
-          <span style={{ fontSize: "17px", textDecoration: "line-through", color: "#92897e" }}>
-            Rs. {(selectedVariant.compareAtPaise / 100).toFixed(2)}
-          </span>
+        {compareAtPaise > pricePaise && (
+          <>
+            <del className="purchase-compare-price">
+              ₹{Math.round(compareAtPaise / 100).toLocaleString("en-IN")}
+            </del>
+            <span className="purchase-save-pill">SAVE {savingsPct}%</span>
+          </>
         )}
+        <span className="purchase-tax-note">Incl. of all taxes</span>
       </div>
 
       {/* 6. Exclusive Complimentary 10ml Perfume Gift Offer */}
       <div className="purchase-cross-sell">
         <div className="purchase-gift-header">
-          <h4 className="purchase-cross-sell-title">Claim Free 10ml Luxury Perfume</h4>
+          <h4 className="purchase-cross-sell-title">Complimentary Discovery Vial</h4>
           <span className="purchase-gift-badge">
-            <Gift size={11} /> FREE ATELIER GIFT
+            <Gift size={11} /> ATELIER GIFT
           </span>
         </div>
 
@@ -358,7 +409,6 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
             onChange={(e) => setAddPodChecked(e.target.checked)}
           />
 
-          {/* Miniature 10ml luxury perfume flacon thumbnail */}
           <div className="purchase-addon-thumb">
             <svg viewBox="0 0 40 80" className="travel-pod-svg" aria-hidden="true">
               <defs>
@@ -383,18 +433,13 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
 
           <div className="purchase-addon-info">
             <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginBottom: "2px" }}>
-              <h4>Flovexa 10ml Luxury Perfume</h4>
-              <span className="free-gift-pill">
-                🎁 100% FREE
-              </span>
+              <h4>Flovexa 10ml Travel Flacon</h4>
             </div>
-            <p>Complimentary 10ml artisanal travel spray flacon added to your parcel.</p>
-            <div className="purchase-addon-price">
-              <span style={{ textDecoration: "line-through", color: "#8a7e72", marginRight: "6px", fontSize: "11.5px" }}>
-                Rs. 80.00
-              </span>
-              <strong style={{ color: "#257a3e", fontSize: "13px", fontWeight: 800 }}>
-                {addPodChecked ? "✓ CLAIMED · FREE (₹0.00)" : "FREE WITH ORDER (₹0)"}
+            <p>Complimentary 10ml artisanal tester included with your parcel.</p>
+            <div className="purchase-addon-price" style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <del style={{ color: "#8c8275", fontSize: "12px", fontWeight: 500 }}>₹120</del>
+              <strong style={{ color: "#1f6a39", fontSize: "12.5px", fontWeight: 700 }}>
+                {addPodChecked ? "✓ Included Free (₹0)" : "Select to include Free (₹0)"}
               </strong>
             </div>
           </div>
@@ -402,8 +447,9 @@ export default function ProductPurchasePanel({ product }: { product: Product }) 
       </div>
 
       {/* Continuous Atelier Hand-Bottled Freshness Assurance */}
-      <div style={{ color: "#8a6639", fontSize: "12px", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px", marginBottom: "12px" }}>
-        <span>⚡ Freshly hand-bottled & sealed on demand for every order</span>
+      <div className="purchase-fresh-note">
+        <Sparkles size={13} color="#aa8050" />
+        <span>Freshly hand-bottled &amp; sealed on demand for every order</span>
       </div>
 
       {/* 8. Quantity & Add to Cart Action Row */}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -81,70 +81,13 @@ function getProductPyramid(product: Product) {
   };
 }
 
-function getProductReviews(product: Product) {
-  const name = product.name;
-  return [
-    {
-      author: "Aarav Sharma",
-      rating: 5,
-      date: "3 days ago",
-      title: `Sensational luxury fragrance — ${name} is exceptional!`,
-      body: `I am thoroughly impressed with the quality and long-lasting sillage of ${name}. The fragrance opens beautifully and stays distinct for 12+ hours. Pure craftsmanship!`,
-      location: "Mumbai",
-    },
-    {
-      author: "Pooja Malhotra",
-      rating: 5,
-      date: "1 week ago",
-      title: "Luxurious bottle and captivating sillage",
-      body: `The bottle design and cap feel high-end and heavy. I received compliments throughout the day at work. Delivery was prompt and packaging was immaculate.`,
-      location: "Delhi NCR",
-    },
-    {
-      author: "Vikram Singhania",
-      rating: 5,
-      date: "2 weeks ago",
-      title: "Worth every rupee — daily signature scent",
-      body: `Smooth, sophisticated and very well-balanced. It projects confidence without being overpowering. Definitely ordering another bottle soon.`,
-      location: "Bengaluru",
-    },
-  ];
-}
-
 export default function ProductLuxuryDetails({ product, relatedProducts, verifiedReviews }: LuxuryDetailsProps) {
-  const [activeFaq, setActiveFaq] = useState<number | null>(0);
-  const [selectedSize, setSelectedSize] = useState<string>(
-    product.variants?.[0]?.size || product.size || "50 ml"
-  );
-
-  useEffect(() => {
-    setSelectedSize(product.variants?.[0]?.size || product.size || "50 ml");
-  }, [product.size, product.variants]);
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const custom = e as CustomEvent<{ size?: string }>;
-      if (custom.detail?.size) {
-        setSelectedSize(custom.detail.size);
-      }
-    };
-    window.addEventListener("flovexa-select-variant", handler);
-    return () => window.removeEventListener("flovexa-select-variant", handler);
-  }, []);
-
   const isFragrance = product.category === "Fragrance" || product.concentration.includes("Oil");
   const notesPyramid = getProductPyramid(product);
 
-  const defaultReviews = useMemo(() => getProductReviews(product), [product]);
   const reviews = useMemo(() => {
-    const verified = verifiedReviews || [];
-    if (verified.length > 0) {
-      const uniqueTitles = new Set(verified.map((v) => v.title.toLowerCase()));
-      const filteredDefaults = defaultReviews.filter((d) => !uniqueTitles.has(d.title.toLowerCase()));
-      return [...verified, ...filteredDefaults];
-    }
-    return defaultReviews;
-  }, [verifiedReviews, defaultReviews]);
+    return verifiedReviews || [];
+  }, [verifiedReviews]);
 
   const [reviewsFilter, setReviewsFilter] = useState<"all" | number>("all");
   const [visibleReviewsCount, setVisibleReviewsCount] = useState<number>(3);
@@ -158,64 +101,15 @@ export default function ProductLuxuryDetails({ product, relatedProducts, verifie
     return filteredReviews.slice(0, visibleReviewsCount);
   }, [filteredReviews, visibleReviewsCount]);
 
-  const avgRating = reviews.length > 0 ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length : 4.9;
-  const verifiedCount = 280 + (reviews.length - defaultReviews.length);
-
-  const faqs = [
-    {
-      q: `How long does ${product.name} actually last on skin and fabric?`,
-      a: isFragrance
-        ? "Because this is a 100% pure concentrated fragrance oil with 0% alcohol dilution, it does not evaporate quickly. 2 to 3 drops applied to your pulse points comfortably last between 12 to 16 hours on skin, and up to 24 hours on clothing."
-        : "Our Eau de Parfum formulas are formulated with a premium 25–30% fragrance oil concentration (Extrait strength). On skin, it typically radiates for 10 to 14 hours, while lingering softly on clothing until the next wash.",
-    },
-    {
-      q: "Is this fragrance safe for sensitive skin?",
-      a: "Yes, absolutely. Flovexa strictly adheres to IFRA (International Fragrance Association) safety standards. Our blends are free from harmful parabens, phthalates, synthetic colorants, and heavy metals. We recommend performing a quick patch test on your wrist before full wear.",
-    },
-    {
-      q: "What is the recommended way to apply this for best performance?",
-      a: isFragrance
-        ? "Using the glass dropper, dispense 1–2 drops directly onto your pulse points: the base of your neck, inner wrists, and behind the ears. Gently dab—do not vigorously rub—to preserve the fragrance structure."
-        : "Spray from approximately 6 inches away directly onto warm pulse points: neck, collarbones, and wrists. For an enhanced scent bubble, you can also mist a light layer over your jacket or scarf.",
-    },
-    {
-      q: "How does Flovexa ensure online payment security?",
-      a: "We only support 100% verified Online Payments via UPI (Google Pay, PhonePe, Paytm, BHIM), all major Credit/Debit Cards, and Netbanking. Transactions are encrypted end-to-end via Razorpay with RBI-compliant tokenization.",
-    },
-    {
-      q: "What is the shipping and delivery timeline?",
-      a: "Orders are dispatched within 24 hours of placement. Standard delivery takes 2 to 4 business days for metro cities, and 4 to 6 business days for the rest of India. You receive live SMS and WhatsApp tracking details as soon as your shipment leaves our facility.",
-    },
-  ];
+  const avgRating = reviews.length > 0 ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length : 0;
+  const positivePct = reviews.length > 0
+    ? Math.round((reviews.filter((r) => r.rating >= 4).length / reviews.length) * 100)
+    : 0;
 
   return (
     <div className="luxury-details-container">
-      {/* Decorative Gold Crest Separator */}
-      <div className="luxe-ornament-divider">
-        <span className="luxe-line" />
-        <span className="luxe-crest">FLOVEXA · SENSORY ARCHITECTURE</span>
-        <span className="luxe-line" />
-      </div>
-
-      {/* PRIORITY 1: The Scent Story & Olfactory Pyramid (Notes & Longevity) */}
+      {/* PRIORITY 1: Olfactory Pyramid (Notes & Longevity) */}
       <section className="luxe-notes-section">
-        {/* Poetic Fragrance Story Quote */}
-        {product.description && (
-          <div className="luxe-scent-story-banner">
-            <span className="story-quote-mark">“</span>
-            <p className="story-quote-text">{product.description}</p>
-            <div className="story-meta-row">
-              <span>{product.name.toUpperCase()}</span>
-              <span className="story-meta-bullet">·</span>
-              <span>{selectedSize}</span>
-              <span className="story-meta-bullet">·</span>
-              <span>{product.concentration.toUpperCase()}</span>
-              <span className="story-meta-bullet">·</span>
-              <span>100% AUTHENTIC INGREDIENTS</span>
-            </div>
-          </div>
-        )}
-
         <div className="luxe-section-header">
           <span className="luxe-eyebrow">THE OLFACTORY PYRAMID</span>
           <h2>The Anatomy of {product.name}</h2>
@@ -356,117 +250,124 @@ export default function ProductLuxuryDetails({ product, relatedProducts, verifie
         </section>
       )}
 
-      {/* PRIORITY 3: Verified Customer Reviews (Social Proof) */}
-      <section className="luxe-reviews-section">
-        <div className="luxe-reviews-header">
-          <div>
-            <span className="luxe-eyebrow">COMMUNITY EXPERIENCES</span>
-            <h2>What Connoisseurs Say About {product.name}</h2>
-          </div>
-          <div className="luxe-rating-summary">
-            <div className="rating-score-big">
-              <span>{avgRating.toFixed(1)}</span>
-              <div className="stars-row">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="star-filled" size={18} />
-                ))}
-              </div>
+      {/* PRIORITY 3: Customer Reviews (shown automatically once customer ratings exist) */}
+      {reviews.length > 0 && (
+        <section className="luxe-reviews-section">
+          <div className="luxe-reviews-header">
+            <div>
+              <span className="luxe-eyebrow">CUSTOMER REVIEWS</span>
+              <h2>What Customers Say About {product.name}</h2>
             </div>
-            <div className="rating-meta-text">
-              <strong>98% Recommendation Rate</strong>
-              <span>Based on {verifiedCount}+ verified Flovexa buyers</span>
-            </div>
-            <span className="write-review-trigger-btn" style={{ cursor: "default", opacity: 0.9 }}>
-              <ShieldCheck size={14} /> Delivered Orders Only
-            </span>
-          </div>
-        </div>
-
-        {/* Rating Filter Pills */}
-        <div className="reviews-filter-pills">
-          <button
-            type="button"
-            className={`review-pill ${reviewsFilter === "all" ? "active" : ""}`}
-            onClick={() => {
-              setReviewsFilter("all");
-              setVisibleReviewsCount(3);
-            }}
-          >
-            All Reviews ({reviews.length})
-          </button>
-          <button
-            type="button"
-            className={`review-pill ${reviewsFilter === 5 ? "active" : ""}`}
-            onClick={() => {
-              setReviewsFilter(5);
-              setVisibleReviewsCount(3);
-            }}
-          >
-            5 Stars ({reviews.filter((r) => r.rating === 5).length})
-          </button>
-          {reviews.filter((r) => r.rating === 4).length > 0 && (
-            <button
-              type="button"
-              className={`review-pill ${reviewsFilter === 4 ? "active" : ""}`}
-              onClick={() => {
-                setReviewsFilter(4);
-                setVisibleReviewsCount(3);
-              }}
-            >
-              4 Stars ({reviews.filter((r) => r.rating === 4).length})
-            </button>
-          )}
-        </div>
-
-        <div className="luxe-reviews-grid">
-          {displayedReviews.map((rev, index) => (
-            <div key={index} className="luxe-review-card">
-              <div className="review-top">
-                <div className="review-stars">
-                  {[...Array(rev.rating)].map((_, i) => (
-                    <Star key={i} className="star-filled" size={14} />
+            <div className="luxe-rating-summary">
+              <div className="rating-score-big">
+                <span>{avgRating.toFixed(1)}</span>
+                <div className="stars-row">
+                  {[...Array(5)].map((_, i) => (
+                    <Star
+                      key={i}
+                      className={avgRating >= i + 0.5 ? "star-filled" : ""}
+                      size={18}
+                      color="#c9a36f"
+                      fill={avgRating >= i + 0.5 ? "#c9a36f" : "transparent"}
+                    />
                   ))}
                 </div>
-                <span className="review-date">{rev.date}</span>
               </div>
-              <h4 className="review-title">“{rev.title}”</h4>
-              <p className="review-body">{rev.body}</p>
-              <div className="review-author">
-                <div className="author-avatar">{rev.author.charAt(0)}</div>
-                <div>
-                  <strong>{rev.author}</strong>
-                  <span className="verified-buyer-tag">
-                    <Check size={11} /> Verified Buyer · {rev.location}
-                  </span>
-                </div>
+              <div className="rating-meta-text">
+                <strong>{positivePct}% Recommended</strong>
+                <span>
+                  Based on {reviews.length} customer review{reviews.length === 1 ? "" : "s"}
+                </span>
               </div>
             </div>
-          ))}
-        </div>
-
-        {/* View More / Show Less Accordion Button */}
-        {filteredReviews.length > 3 && (
-          <div className="luxe-reviews-actions-bar">
-            {visibleReviewsCount < filteredReviews.length ? (
-              <button
-                type="button"
-                className="luxe-view-more-reviews-btn"
-                onClick={() => setVisibleReviewsCount(filteredReviews.length)}
-              >
-                View All {filteredReviews.length} Reviews ({filteredReviews.length - 3} More) <ChevronDown size={15} />
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="luxe-view-more-reviews-btn"
-                onClick={() => setVisibleReviewsCount(3)}
-              >
-                Show Less <ChevronUp size={15} />
-              </button>
-            )}
           </div>
-        )}
-      </section>
+
+          {/* Rating Filter Pills */}
+            <div className="reviews-filter-pills">
+              <button
+                type="button"
+                className={`review-pill ${reviewsFilter === "all" ? "active" : ""}`}
+                onClick={() => {
+                  setReviewsFilter("all");
+                  setVisibleReviewsCount(3);
+                }}
+              >
+                All Reviews ({reviews.length})
+              </button>
+              <button
+                type="button"
+                className={`review-pill ${reviewsFilter === 5 ? "active" : ""}`}
+                onClick={() => {
+                  setReviewsFilter(5);
+                  setVisibleReviewsCount(3);
+                }}
+              >
+                5 Stars ({reviews.filter((r) => r.rating === 5).length})
+              </button>
+              {reviews.filter((r) => r.rating === 4).length > 0 && (
+                <button
+                  type="button"
+                  className={`review-pill ${reviewsFilter === 4 ? "active" : ""}`}
+                  onClick={() => {
+                    setReviewsFilter(4);
+                    setVisibleReviewsCount(3);
+                  }}
+                >
+                  4 Stars ({reviews.filter((r) => r.rating === 4).length})
+                </button>
+              )}
+            </div>
+
+            <div className="luxe-reviews-grid">
+              {displayedReviews.map((rev, index) => (
+                <div key={index} className="luxe-review-card">
+                  <div className="review-top">
+                    <div className="review-stars">
+                      {[...Array(rev.rating)].map((_, i) => (
+                        <Star key={i} className="star-filled" size={14} />
+                      ))}
+                    </div>
+                    <span className="review-date">{rev.date}</span>
+                  </div>
+                  {rev.title && <h4 className="review-title">“{rev.title}”</h4>}
+                  <p className="review-body">{rev.body || `Rated ${rev.rating}/5 ★`}</p>
+                  <div className="review-author">
+                    <div className="author-avatar">{rev.author.charAt(0)}</div>
+                    <div>
+                      <strong>{rev.author}</strong>
+                      <span className="verified-buyer-tag">
+                        <Check size={11} /> Verified Buyer · {rev.location}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* View More / Show Less Accordion Button */}
+            {filteredReviews.length > 3 && (
+              <div className="luxe-reviews-actions-bar">
+                {visibleReviewsCount < filteredReviews.length ? (
+                  <button
+                    type="button"
+                    className="luxe-view-more-reviews-btn"
+                    onClick={() => setVisibleReviewsCount(filteredReviews.length)}
+                  >
+                    View All {filteredReviews.length} Reviews ({filteredReviews.length - 3} More) <ChevronDown size={15} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="luxe-view-more-reviews-btn"
+                    onClick={() => setVisibleReviewsCount(3)}
+                  >
+                    Show Less <ChevronUp size={15} />
+                  </button>
+                )}
+              </div>
+            )}
+        </section>
+      )}
 
       {/* PRIORITY 3: The Flovexa Quality Standard (4-Pillars Grid) */}
       <section className="luxe-pillars-section">
@@ -555,42 +456,6 @@ export default function ProductLuxuryDetails({ product, relatedProducts, verifie
           </div>
         </div>
       </section>
-
-      {/* PRIORITY 5: Frequently Asked Questions Accordion */}
-      <section className="luxe-faq-section">
-        <div className="luxe-section-header">
-          <span className="luxe-eyebrow">COMMON INQUIRIES</span>
-          <h2>Frequently Asked Questions</h2>
-          <p>Everything you need to know about purchasing, ingredients, and delivery.</p>
-        </div>
-
-        <div className="luxe-faq-accordion">
-          {faqs.map((faq, index) => {
-            const isOpen = activeFaq === index;
-            return (
-              <div key={index} className={`faq-item ${isOpen ? "open" : ""}`}>
-                <button
-                  type="button"
-                  className="faq-question-btn"
-                  onClick={() => setActiveFaq(isOpen ? null : index)}
-                  aria-expanded={isOpen}
-                >
-                  <span className="faq-question-text">{faq.q}</span>
-                  <span className="faq-toggle-icon">
-                    {isOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                  </span>
-                </button>
-                {isOpen && (
-                  <div className="faq-answer-content">
-                    <p>{faq.a}</p>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
     </div>
   );
 }

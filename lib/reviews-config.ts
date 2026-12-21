@@ -18,11 +18,11 @@ export const DEFAULT_REVIEWS_SHOWCASE_CONFIG: ReviewsShowcaseConfig = {
   showStarBreakdown: true,
   showSummaryScore: true,
   defaultStarFilter: 0,
-  headingBadge: "VERIFIED REVIEWS",
+  headingBadge: "CUSTOMER REVIEWS",
   headingTitle: "Real Impressions.",
   headingEmphasis: "Authentic Voices.",
   headingSubtitle:
-    "Genuine ratings and feedback submitted by Flovexa customers after order delivery.",
+    "Real star ratings and experiences from customers wearing Flovexa.",
 };
 
 export function normalizeReviewsShowcaseConfig(

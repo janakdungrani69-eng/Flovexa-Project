@@ -740,7 +740,7 @@ export default function Storefront({
         <StorefrontReviews reviews={featuredReviews} products={products} config={reviewsConfig} />
       </section>
 
-      <SiteFooter onSelectCategory={(cat) => setCategory(cat)} />
+      <SiteFooter />
 
       <div className={`drawer-scrim${cartOpen ? " is-visible" : ""}`} onClick={() => setCartOpen(false)} />
       <aside className={`cart-drawer${cartOpen ? " is-open" : ""}`} aria-label="Shopping bag" aria-hidden={!cartOpen}>
