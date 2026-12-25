@@ -138,8 +138,8 @@ export async function recordPlayProgress(params: {
   const dailyTarget = getDailyTargetForDay(player.currentDay);
   const alreadyCompletedToday = player.dayCompletedDate === today;
 
-  // Award coins up to today's daily limit (and cap per call so 1 call cannot grant 14 coins instantly)
-  const clampedCoins = Math.max(0, Math.min(5, Math.round(params.coinsEarned || 0)));
+  // Award coins up to today's daily limit (capped per call to prevent tampering)
+  const clampedCoins = Math.max(0, Math.min(20, Math.round(params.coinsEarned || 0)));
   let coinsAdded = 0;
   if (!player.rewardUnlocked && !alreadyCompletedToday && player.todayCoins < dailyTarget) {
     coinsAdded = Math.min(clampedCoins, dailyTarget - player.todayCoins);

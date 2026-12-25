@@ -12,7 +12,7 @@ const GAME_IDS = ["crush", "snake", "sky", "breaker", "puzzle2048", "catcher", "
 const postSchema = z.object({
   playerId: z.string().trim().min(6).max(64),
   gameId: z.enum(GAME_IDS),
-  coinsEarned: z.number().int().min(0).max(5).default(0),
+  coinsEarned: z.number().int().min(0).max(20).default(0),
   playSecondsDelta: z.number().int().min(0).max(45).default(0),
   score: z.number().int().min(0).max(1_000_000).default(0),
 }).strict();

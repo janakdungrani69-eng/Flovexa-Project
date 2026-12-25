@@ -205,7 +205,7 @@ export default function AdminPlayLounge({
           <div className="admin-empty" style={{ padding: "24px 10px" }}>
             <ShoppingBag size={22} />
             <b>No 50% Play Challenge orders yet</b>
-            <span>Once players complete Day 7 (100 coins) and place an order with PLAY50-*, their orders appear here.</span>
+            <span>Once players complete Day 7 (700 coins) and place an order with PLAY50-*, their orders appear here.</span>
           </div>
         ) : (
           <div className="admin-table-wrap">
@@ -303,7 +303,7 @@ export default function AdminPlayLounge({
                       <td>Day {p.currentDay} / 7</td>
                       <td>{p.todayCoins} / {target} 🪙</td>
                       <td>{formatDuration(p.todayPlaySeconds)}</td>
-                      <td><strong>{p.totalCoins} / 100</strong></td>
+                      <td><strong>{p.totalCoins} / 700</strong></td>
                       <td>{p.streakResetCount || 0}</td>
                       <td>
                         <span

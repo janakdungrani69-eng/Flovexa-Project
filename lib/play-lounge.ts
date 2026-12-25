@@ -24,9 +24,9 @@ export const PLAY_GAMES: PlayGameMeta[] = [
   { id: "memory", name: "Memory Match", tagline: "12-card 3D perfume pair flip", badge: "MEMORY" },
 ];
 
-// 14 coins on Days 1–6 + 16 coins on Day 7 = 100 Coins Total
-export const DAILY_COIN_TARGETS = [14, 14, 14, 14, 14, 14, 16] as const;
-export const TOTAL_CHALLENGE_COINS = 100;
+// 100 coins daily across 7 days = 700 Coins Total
+export const DAILY_COIN_TARGETS = [100, 100, 100, 100, 100, 100, 100] as const;
+export const TOTAL_CHALLENGE_COINS = 700;
 export const MIN_DAILY_PLAY_SECONDS = 300; // 5 minutes minimum active play per day
 
 export type PlayerGameStats = {
@@ -42,7 +42,7 @@ export type PlayLoungePlayerState = {
   displayName?: string | null;
   currentDay: number; // 1..7
   todayCoins: number;
-  totalCoins: number; // 0..100
+  totalCoins: number; // 0..700
   todayPlaySeconds: number;
   totalPlaySeconds: number;
   lastActiveDate: string | null; // YYYY-MM-DD in IST

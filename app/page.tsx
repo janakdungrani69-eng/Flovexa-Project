@@ -67,6 +67,11 @@ export default async function RootHomePage() {
   });
 
   const featuredReviews = metrics.featuredReviews;
+  const ratedReviews = featuredReviews.filter((r) => typeof r.rating === "number" && r.rating > 0);
+  const avgRating =
+    ratedReviews.length > 0
+      ? Number((ratedReviews.reduce((sum, r) => sum + r.rating, 0) / ratedReviews.length).toFixed(1))
+      : 0;
 
   return (
     <>
@@ -87,15 +92,41 @@ export default async function RootHomePage() {
               "@id": `${canonicalUrl("/")}#webpage`,
               url: canonicalUrl("/"),
               name: "Flovexa Perfumes — Luxury Eau de Parfum | Scents That Stay",
-              primaryImageOfPage: canonicalUrl("/opengraph-image"),
+              thumbnailUrl: canonicalUrl("/products/flovexa-luxury-box.jpg"),
+              primaryImageOfPage: canonicalUrl("/products/flovexa-luxury-box.jpg"),
             },
             {
-              "@type": "Organization",
+              "@type": "OnlineStore",
               "@id": `${canonicalUrl("/")}#organization`,
               name: "Flovexa Perfumes",
               legalName: "Flovexa Perfumes",
               url: canonicalUrl("/"),
               logo: canonicalUrl("/icon.png"),
+              image: [
+                canonicalUrl("/products/flovexa-luxury-box.jpg"),
+                canonicalUrl("/opengraph-image"),
+              ],
+              telephone: "+91-9662765757",
+              priceRange: "₹₹",
+              address: {
+                "@type": "PostalAddress",
+                streetAddress: "21, Ramdev Row-House Shopping, Rajmandir Rd",
+                addressLocality: "Surat",
+                addressRegion: "GJ",
+                postalCode: "395006",
+                addressCountry: "IN",
+              },
+              ...(ratedReviews.length > 0
+                ? {
+                    aggregateRating: {
+                      "@type": "AggregateRating",
+                      ratingValue: avgRating,
+                      reviewCount: ratedReviews.length,
+                      bestRating: 5,
+                      worstRating: 1,
+                    },
+                  }
+                : {}),
             },
           ],
         }}

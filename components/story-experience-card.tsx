@@ -269,7 +269,7 @@ export default function StoryExperienceCard({
             playerId: pid,
             gameId,
             score: Math.max(0, Math.round(scoreVal)),
-            coinsEarned: Math.max(0, Math.min(5, Math.round(coinsDelta))),
+            coinsEarned: Math.max(0, Math.min(20, Math.round(coinsDelta))),
             playSecondsDelta: Math.max(0, Math.min(45, Math.round(secondsDelta))),
           }),
         });
@@ -454,7 +454,7 @@ export default function StoryExperienceCard({
 
       if (remainingMs <= 0) {
         setCatcherStatus("ended");
-        const earned = localScore >= 220 ? 2 : localScore >= 70 ? 1 : 0;
+        const earned = localScore >= 220 ? 14 : localScore >= 70 ? 8 : 0;
         void syncPlayProgressRef.current("catcher", localScore, earned, 0);
         setBestScore((prev) => {
           const next = Math.max(prev, localScore);
@@ -694,7 +694,7 @@ export default function StoryExperienceCard({
         setDeck(nextDeck);
         setFlippedIndices([]);
         if (nextDeck.every((c) => c.matched)) {
-          void syncPlayProgressRef.current("memory", Math.max(20, 220 - nextMoves * 10), 1, 0);
+          void syncPlayProgressRef.current("memory", Math.max(20, 220 - nextMoves * 10), 8, 0);
           setBestMoves((prev) => {
             const nextBest = prev === null ? nextMoves : Math.min(prev, nextMoves);
             try {
@@ -1223,7 +1223,7 @@ export default function StoryExperienceCard({
 
       if (rt.score >= rt.nextCoinScore) {
         rt.nextCoinScore += 30;
-        void syncPlayProgressRef.current("snake", rt.score, 1, 0);
+        void syncPlayProgressRef.current("snake", rt.score, 7, 0);
       }
 
       if (hudDirty) {
@@ -1310,10 +1310,10 @@ export default function StoryExperienceCard({
             <Gamepad2 size={12} /> 7-DAY PLAY &amp; WIN · 50% OFF
           </span>
           <h2>
-            Play &amp; Collect <em>100 Coins.</em>
+            Play &amp; Collect <em>700 Coins.</em>
           </h2>
           <p className="lounge-header-sub">
-            Play 5 mins daily for 7 days to unlock <strong>50% OFF</strong> any perfume (no other offers stack).
+            Play 5 mins daily &amp; earn <strong>100 coins/day</strong> for 7 days to unlock <strong>50% OFF</strong> any perfume (no other offers stack).
           </p>
         </div>
 
@@ -1401,7 +1401,7 @@ export default function StoryExperienceCard({
       {playerState.rewardUnlocked && playerState.rewardCode && !playerState.rewardRedeemedAt && (
         <div className="lounge-reward-unlocked-box">
           <div>
-            <span className="lounge-badge">👑 100 COINS · 7-DAY CHALLENGE UNLOCKED</span>
+            <span className="lounge-badge">👑 700 COINS · 7-DAY CHALLENGE UNLOCKED</span>
             <h4>Get Any Perfume at Flat 50% OFF!</h4>
             <p>
               Applies <b>50% OFF</b> regular perfume price (removes all other banner/combo offers).

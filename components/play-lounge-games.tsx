@@ -418,7 +418,7 @@ export function PerfumeCrushGame({
         isAnimatingRef.current = false;
         setIsAnimating(false);
         setCallout({ text: "SUGAR CRUSH!", sub: `+${bonusPts} Remaining Moves Bonus!` });
-        onMilestone("crush", scoreRef.current, 2);
+        onMilestone("crush", scoreRef.current, 12);
         window.setTimeout(() => {
           setCallout(null);
           setStatus("level_won");
@@ -493,7 +493,7 @@ export function PerfumeCrushGame({
 
     if (scoreRef.current >= nextCoinThresholdRef.current) {
       nextCoinThresholdRef.current += 120;
-      onMilestone("crush", scoreRef.current, 1);
+      onMilestone("crush", scoreRef.current, 7);
     }
 
     // Pop ONLY the matched same-color candies
@@ -934,7 +934,7 @@ export function SkyDashGame({
             setScore(sim.score);
             if (sim.score - sim.coinsGivenAt >= 3) {
               sim.coinsGivenAt = sim.score;
-              onMilestone("sky", sim.score, 1);
+              onMilestone("sky", sim.score, 7);
             }
           }
         }
@@ -1293,7 +1293,7 @@ export function NoteBreakerGame({
             sim.bricksBroken += 1;
             setScore(sim.score);
             if (sim.bricksBroken % 6 === 0) {
-              onMilestone("breaker", sim.score, 1);
+              onMilestone("breaker", sim.score, 7);
             }
             break;
           }
@@ -1303,7 +1303,7 @@ export function NoteBreakerGame({
         if (sim.bricks.every((b) => !b.alive)) {
           sim.bricks = initWave();
           sim.vy = -Math.min(4.6, Math.abs(sim.vy) + 0.3);
-          onMilestone("breaker", sim.score + 50, 1);
+          onMilestone("breaker", sim.score + 50, 10);
         }
 
         // Bottom miss
@@ -1830,7 +1830,7 @@ export function BubblePopGame({
         setScore(sim.score);
         if (sim.score - sim.coinsGivenAt >= 120) {
           sim.coinsGivenAt = sim.score;
-          onMilestone("puzzle2048", sim.score, 1);
+          onMilestone("puzzle2048", sim.score, 7);
         }
       }
 
@@ -1846,7 +1846,7 @@ export function BubblePopGame({
         sim.score += 180;
         setScore(sim.score);
         sim.floats.push({ x: B_W / 2, y: B_H / 2 - 20, text: "BOARD CLEAR +180!", color: "#f6d99c", life: 1.4 });
-        onMilestone("puzzle2048", sim.score, 1);
+        onMilestone("puzzle2048", sim.score, 10);
       } else if (poppedCount === 0) {
         sim.shotsLeft -= 1;
         if (sim.shotsLeft <= 0) {
