@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, ChevronRight, Gift, ShieldCheck, Sparkles, Star } from "lucide-react";
 import type { Product } from "@/lib/products";
+import { markBagSessionActivity, readValidBag, writeValidBag, type BagCartItem } from "@/lib/bag-persistence";
 
 export function parseProductTitle(rawName: string, defaultConcentration?: string) {
   if (!rawName) return { brand: "FLOVEXA PERFUMES", title: "", subtitle: defaultConcentration || "" };
@@ -65,14 +66,6 @@ function getTitleScaleClass(name: string): string {
   if (len > 18) return "title-medium";
   return "title-short";
 }
-
-type PurchaseCartItem = {
-  productId: string;
-  variantId?: string;
-  size?: string;
-  quantity: number;
-  isGift?: boolean;
-};
 
 export default function ProductPurchasePanel({
   product,
@@ -165,22 +158,46 @@ export default function ProductPurchasePanel({
 
   function handleAddToCart() {
     try {
-      const stored = JSON.parse(localStorage.getItem("flovexa-cart") ?? "[]");
-      const cart: PurchaseCartItem[] = Array.isArray(stored) ? stored : [];
+      const cart: BagCartItem[] = readValidBag().items;
+      const now = Date.now();
+      markBagSessionActivity();
 
       const existing = cart.find((item) =>
         item.variantId
           ? item.variantId === selectedVariant.id
           : item.productId === product.id && item.size === selectedVariant.size
       );
-      const nextCart = existing
-        ? cart.map((item) => (item === existing ? { ...item, quantity: item.quantity + quantity } : item))
-        : [...cart, { productId: product.id, variantId: selectedVariant.id, size: selectedVariant.size, quantity }];
+      const nextCart: BagCartItem[] = existing
+        ? cart.map((item) =>
+            item === existing
+              ? {
+                  ...item,
+                  quantity: item.quantity + quantity,
+                  name: product.name,
+                  pricePaise: selectedVariant.pricePaise,
+                  imageUrl: selectedVariant.imageUrl || product.imageUrl || null,
+                  addedAt: item.addedAt ?? now,
+                }
+              : item
+          )
+        : [
+            ...cart,
+            {
+              productId: product.id,
+              variantId: selectedVariant.id,
+              size: selectedVariant.size,
+              quantity,
+              name: product.name,
+              pricePaise: selectedVariant.pricePaise,
+              imageUrl: selectedVariant.imageUrl || product.imageUrl || null,
+              addedAt: now,
+            },
+          ];
 
       if (addPodChecked) {
         const giftExisting = nextCart.find((item) => item.productId === "free-10ml-gift");
         if (!giftExisting) {
-          nextCart.push({ productId: "free-10ml-gift", size: "10 ml", quantity: 1, isGift: true });
+          nextCart.push({ productId: "free-10ml-gift", size: "10 ml", quantity: 1, isGift: true, addedAt: now });
         }
       } else {
         const filtered = nextCart.filter((item) => item.productId !== "free-10ml-gift");
@@ -188,7 +205,7 @@ export default function ProductPurchasePanel({
         nextCart.push(...filtered);
       }
 
-      localStorage.setItem("flovexa-cart", JSON.stringify(nextCart));
+      writeValidBag(nextCart, now);
       setAddedNotice(true);
       window.setTimeout(() => setAddedNotice(false), 2400);
 
@@ -201,21 +218,34 @@ export default function ProductPurchasePanel({
 
   function handleBuyItNow() {
     try {
-      const checkoutItems: PurchaseCartItem[] = [
-        { productId: product.id, variantId: selectedVariant.id, size: selectedVariant.size, quantity },
+      const now = Date.now();
+      markBagSessionActivity();
+      const checkoutItems: BagCartItem[] = [
+        {
+          productId: product.id,
+          variantId: selectedVariant.id,
+          size: selectedVariant.size,
+          quantity,
+          name: product.name,
+          pricePaise: selectedVariant.pricePaise,
+          imageUrl: selectedVariant.imageUrl || product.imageUrl || null,
+          addedAt: now,
+        },
       ];
       if (addPodChecked) {
-        checkoutItems.push({ productId: "free-10ml-gift", size: "10 ml", quantity: 1, isGift: true });
+        checkoutItems.push({ productId: "free-10ml-gift", size: "10 ml", quantity: 1, isGift: true, addedAt: now });
       }
 
-      const stored = JSON.parse(localStorage.getItem("flovexa-cart") ?? "[]");
-      const cart: PurchaseCartItem[] = Array.isArray(stored) ? stored : [];
+      const cart: BagCartItem[] = readValidBag(now).items;
       for (const item of checkoutItems) {
         const exist = cart.find((c) => c.productId === item.productId);
-        if (exist) exist.quantity += item.quantity;
-        else cart.push(item);
+        if (exist) {
+          exist.quantity += item.quantity;
+        } else {
+          cart.push(item);
+        }
       }
-      localStorage.setItem("flovexa-cart", JSON.stringify(cart));
+      writeValidBag(cart, now);
 
       router.push(`/checkout?items=${encodeURIComponent(JSON.stringify(checkoutItems))}`);
     } catch {

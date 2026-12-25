@@ -9,7 +9,9 @@ import AdminReports from "@/components/admin-reports";
 import AdminPlayLounge from "@/components/admin-play-lounge";
 import AdminSellers, { type AdminSeller, type SellerProduct } from "@/components/admin-sellers";
 import AdminCoupons, { type AdminCoupon } from "@/components/admin-coupons";
+import SellerBanners from "@/components/seller-banners";
 import type { AdminReview } from "@/components/admin-reviews";
+import { AdminTopbarAppTools } from "@/components/admin-pwa-controls";
 import { listAllPlayLoungePlayers } from "@/lib/play-lounge-server";
 import type { PlayLoungePlayerState } from "@/lib/play-lounge";
 import { getStoreRole } from "@/lib/supabase/roles";
@@ -24,9 +26,46 @@ export const metadata = noIndexMetadata("Executive Owner Admin - Flovexa Control
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-export default async function AdminPage() {
+const ADMIN_TABS = new Set([
+  "overview",
+  "orders",
+  "products",
+  "sellers",
+  "customers",
+  "returns",
+  "reports",
+  "play",
+  "promotions",
+  "reviews",
+  "storefront",
+] as const);
+
+type AdminTabParam =
+  | "overview"
+  | "orders"
+  | "products"
+  | "sellers"
+  | "customers"
+  | "returns"
+  | "reports"
+  | "play"
+  | "promotions"
+  | "reviews"
+  | "storefront";
+
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ tab?: string }>;
+}) {
   const user = await getAdminUser();
   if (!user) redirect("/admin/login");
+
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const rawTab = resolvedSearchParams?.tab ?? "overview";
+  const initialTab: AdminTabParam = ADMIN_TABS.has(rawTab as AdminTabParam)
+    ? (rawTab as AdminTabParam)
+    : "overview";
 
   const [storefrontContent, reviewsConfig] = await Promise.all([
     getStorefrontContent(),
@@ -71,7 +110,8 @@ export default async function AdminPage() {
           .limit(200),
         supabase
           .from("order_items")
-          .select("id, product_id, quantity, line_total_paise, seller_id"),
+          .select("id, product_id, quantity, line_total_paise, seller_id, orders!inner(status)")
+          .eq("orders.status", "delivered"),
         supabase
           .from("product_reviews")
           .select("*")
@@ -99,7 +139,14 @@ export default async function AdminPage() {
     const authUsers = usersResult.data?.users ?? [];
     const usersById = new Map(authUsers.map((item) => [item.id, item]));
 
-    // 2. Aggregate sales per product and per seller from order items
+    // Build product->seller lookup so delivered sales count even when order_item.seller_id is empty
+    const rawProducts = productResult.data ?? [];
+    const productSellerMap = new Map<string, string>();
+    for (const rp of rawProducts) {
+      if (rp.seller_id) productSellerMap.set(rp.id, rp.seller_id);
+    }
+
+    // 2. Aggregate delivered sales per product and per seller
     const allOrderItems = orderItemsResult.data ?? [];
     const salesByProductId = new Map<string, { units: number; paise: number }>();
     const salesBySellerId = new Map<string, { units: number; paise: number }>();
@@ -111,11 +158,12 @@ export default async function AdminPage() {
         curr.paise += item.line_total_paise ?? 0;
         salesByProductId.set(item.product_id, curr);
       }
-      if (item.seller_id) {
-        const curr = salesBySellerId.get(item.seller_id) ?? { units: 0, paise: 0 };
+      const effectiveSellerId = item.seller_id || (item.product_id ? productSellerMap.get(item.product_id) : null);
+      if (effectiveSellerId) {
+        const curr = salesBySellerId.get(effectiveSellerId) ?? { units: 0, paise: 0 };
         curr.units += item.quantity ?? 1;
         curr.paise += item.line_total_paise ?? 0;
-        salesBySellerId.set(item.seller_id, curr);
+        salesBySellerId.set(effectiveSellerId, curr);
       }
     }
 
@@ -145,7 +193,6 @@ export default async function AdminPage() {
     }
 
     // 4. Products with Seller Attribution and Sales
-    const rawProducts = productResult.data ?? [];
     products = rawProducts.map((item) => {
       const sellerName = item.seller_id
         ? sellerNameMap.get(item.seller_id) || "Marketplace Seller"
@@ -224,19 +271,42 @@ export default async function AdminPage() {
       const sellerProds = productsBySellerId.get(profile.user_id) ?? [];
       const sellerSales = salesBySellerId.get(profile.user_id) ?? { units: 0, paise: 0 };
       const totalStock = sellerProds.reduce((sum, p) => sum + (p.stock || 0), 0);
+      const sellerDeliveredOrdersCount = orders.filter(
+        (o) =>
+          o.status === "delivered" &&
+          o.order_items.some(
+            (it) =>
+              it.seller_id === profile.user_id ||
+              (it.product_id ? productSellerMap.get(it.product_id) === profile.user_id : false)
+          )
+      ).length;
+      const sellerActiveOrdersCount = orders.filter(
+        (o) =>
+          !["delivered", "cancelled", "refunded", "pending_payment"].includes(o.status) &&
+          o.order_items.some(
+            (it) =>
+              it.seller_id === profile.user_id ||
+              (it.product_id ? productSellerMap.get(it.product_id) === profile.user_id : false)
+          )
+      ).length;
 
       return [
         {
           id: sellerUser.id,
           email: sellerUser.email,
+          full_name: (sellerUser.user_metadata?.full_name as string | undefined) ?? "",
+          phone: (sellerUser.user_metadata?.phone as string | undefined) ?? "",
           store_name: profile.store_name || sellerUser.user_metadata?.store_name || "",
           status: profile.status as AdminSeller["status"],
           created_at: profile.created_at,
+          last_sign_in_at: sellerUser.last_sign_in_at ?? null,
           admin_note: profile.admin_note ?? "",
           product_count: sellerProds.length,
           total_stock: totalStock,
           orders_fulfilled: sellerSales.units,
           total_sales_paise: sellerSales.paise,
+          delivered_orders_count: sellerDeliveredOrdersCount,
+          active_orders_count: sellerActiveOrdersCount,
           products: sellerProds,
         },
       ];
@@ -254,16 +324,18 @@ export default async function AdminPage() {
         : Promise.resolve({ data: [] }),
       supabase
         .from("orders")
-        .select("id, order_number, customer_name, email, phone, shipping_address, total_paise, status, payment_status, created_at, order_items(id, product_id, product_name, size, quantity, unit_price_paise, line_total_paise)")
+        .select("id, order_number, customer_name, email, phone, shipping_address, total_paise, status, payment_status, tracking_carrier, tracking_number, created_at, order_items(id, product_id, product_name, size, quantity, unit_price_paise, line_total_paise)")
         .order("created_at", { ascending: false })
         .limit(2000),
     ]);
 
     const custProfileMap = new Map((customerProfiles ?? []).map((cp) => [cp.user_id, cp]));
 
-    // Group all valid paid store orders by email (excluding abandoned or unpaid payment drafts)
+    // Group delivered orders (counted), in-progress paid orders, and cancelled orders by email
     type RawOrderWithItems = NonNullable<typeof allStoreOrders>[number];
     const ordersByEmail = new Map<string, RawOrderWithItems[]>();
+    const inProgressOrdersByEmail = new Map<string, RawOrderWithItems[]>();
+    const cancelledOrdersByEmail = new Map<string, RawOrderWithItems[]>();
     const abandonedCartsByEmail = new Map<string, number>();
     allAbandonedCarts = [];
 
@@ -271,13 +343,18 @@ export default async function AdminPage() {
       if (!ord.email) continue;
       const em = ord.email.toLowerCase().trim();
 
-      // Only count orders that have been successfully paid or fulfilled (never abandoned/unpaid drafts)
-      const isPaidOrder =
-        ord.payment_status === "captured" ||
-        ["paid", "processing", "shipped", "delivered"].includes(ord.status);
+      const isDeliveredOrder = ord.status === "delivered";
       const isCancelled = ["cancelled", "refunded"].includes(ord.status);
+      const isInProgressPaid =
+        !isDeliveredOrder &&
+        !isCancelled &&
+        (ord.payment_status === "captured" || ["paid", "processing", "shipped"].includes(ord.status));
 
-      if (isPaidOrder && !isCancelled) {
+      if (isCancelled) {
+        const list = cancelledOrdersByEmail.get(em) ?? [];
+        list.push(ord);
+        cancelledOrdersByEmail.set(em, list);
+      } else if (isDeliveredOrder) {
         const list = ordersByEmail.get(em) ?? [];
         list.push(ord);
         ordersByEmail.set(em, list);
@@ -303,6 +380,10 @@ export default async function AdminPage() {
             line_total_paise: it.line_total_paise,
           })),
         });
+      } else if (isInProgressPaid) {
+        const list = inProgressOrdersByEmail.get(em) ?? [];
+        list.push(ord);
+        inProgressOrdersByEmail.set(em, list);
       } else if (ord.status === "pending_payment" || ord.payment_status === "created") {
         const currentCount = abandonedCartsByEmail.get(em) ?? 0;
         abandonedCartsByEmail.set(em, currentCount + 1);
@@ -333,13 +414,43 @@ export default async function AdminPage() {
     }
 
     // Builder function for buyer purchase stats
-    function buildBuyerStats(buyerOrders: RawOrderWithItems[]) {
+    function mapOrderRecord(o: RawOrderWithItems): CustomerOrderRecord {
+      const addr = (o.shipping_address ?? {}) as Record<string, unknown>;
+      const city = typeof addr.city === "string" ? addr.city : "";
+      const state = typeof addr.state === "string" ? addr.state : "";
+      const pincode = typeof addr.pincode === "string" ? addr.pincode : "";
+      return {
+        id: o.id,
+        order_number: o.order_number,
+        total_paise: o.total_paise,
+        status: o.status,
+        payment_status: o.payment_status,
+        created_at: o.created_at,
+        coupon_code: typeof addr.coupon_code === "string" ? addr.coupon_code : null,
+        discount_paise: typeof addr.discount_paise === "number" ? addr.discount_paise : 0,
+        tracking_carrier: o.tracking_carrier ?? null,
+        tracking_number: o.tracking_number ?? null,
+        address_snippet: [city, state, pincode].filter(Boolean).join(", "),
+        items: (o.order_items ?? []).map((i) => ({
+          product_name: i.product_name,
+          size: i.size,
+          quantity: i.quantity,
+          line_total_paise: i.line_total_paise ?? (i.unit_price_paise ? i.unit_price_paise * (i.quantity || 1) : 0),
+        })),
+      };
+    }
+
+    function buildBuyerStats(
+      deliveredOrders: RawOrderWithItems[],
+      cancelledList: RawOrderWithItems[] = [],
+      inProgressList: RawOrderWithItems[] = []
+    ) {
       const nowMs = Date.now();
       let spent = 0;
       const prodMap = new Map<string, CustomerProductPurchase>();
       const addressMap = new Map<string, CustomerAddressRecord>();
 
-      for (const ord of buyerOrders ?? []) {
+      for (const ord of deliveredOrders ?? []) {
         spent += ord.total_paise ?? 0;
 
         // Extract and deduplicate delivery address
@@ -357,7 +468,8 @@ export default async function AdminPage() {
           }
         }
 
-        // Aggregate individual perfumes bought and count how many times each was purchased
+        // Aggregate individual perfumes bought and count how many times each was purchased (only delivered)
+        const seenInOrder = new Set<string>();
         for (const item of ord.order_items ?? []) {
           const key = `${item.product_name}___${item.size}`;
           const qty = item.quantity || 1;
@@ -366,17 +478,43 @@ export default async function AdminPage() {
           if (existing) {
             existing.total_quantity += qty;
             existing.total_spent_paise += lineSpent;
+            if (!seenInOrder.has(key)) {
+              existing.order_count = (existing.order_count ?? 1) + 1;
+              seenInOrder.add(key);
+            }
             if (new Date(ord.created_at) > new Date(existing.last_purchased_at)) {
               existing.last_purchased_at = ord.created_at;
             }
+            if (!existing.first_purchased_at || new Date(ord.created_at) < new Date(existing.first_purchased_at)) {
+              existing.first_purchased_at = ord.created_at;
+            }
           } else {
+            seenInOrder.add(key);
             prodMap.set(key, {
               product_id: item.product_id,
               product_name: item.product_name,
               size: item.size,
               total_quantity: qty,
+              order_count: 1,
               total_spent_paise: lineSpent,
+              first_purchased_at: ord.created_at,
               last_purchased_at: ord.created_at,
+            });
+          }
+        }
+      }
+
+      for (const ord of inProgressList ?? []) {
+        const addr = ord.shipping_address as unknown as { line1?: string; line2?: string; city?: string; state?: string; pincode?: string } | null;
+        if (addr && addr.line1 && addr.pincode) {
+          const aKey = `${addr.line1}_${addr.pincode}`.toLowerCase();
+          if (!addressMap.has(aKey)) {
+            addressMap.set(aKey, {
+              line1: addr.line1,
+              line2: addr.line2 ?? "",
+              city: addr.city ?? "",
+              state: addr.state ?? "",
+              pincode: addr.pincode ?? "",
             });
           }
         }
@@ -384,23 +522,18 @@ export default async function AdminPage() {
 
       const products_bought = Array.from(prodMap.values()).sort((a, b) => b.total_quantity - a.total_quantity);
       const addresses = Array.from(addressMap.values());
-      const recent_orders: CustomerOrderRecord[] = (buyerOrders ?? []).slice(0, 10).map((o) => ({
-        id: o.id,
-        order_number: o.order_number,
-        total_paise: o.total_paise,
-        status: o.status,
-        payment_status: o.payment_status,
-        created_at: o.created_at,
-        items: (o.order_items ?? []).map((i) => ({ product_name: i.product_name, size: i.size, quantity: i.quantity })),
-      }));
+      const recent_orders: CustomerOrderRecord[] = [...(deliveredOrders ?? []), ...(inProgressList ?? [])]
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+        .map(mapOrderRecord);
+      const cancelled_orders: CustomerOrderRecord[] = (cancelledList ?? []).map(mapOrderRecord);
 
-      const latestOrder = buyerOrders?.[0];
+      const latestOrder = deliveredOrders?.[0];
       const last_order_at = latestOrder ? latestOrder.created_at : null;
       const days_since_last_order = last_order_at
         ? Math.max(0, Math.floor((nowMs - new Date(last_order_at).getTime()) / (1000 * 60 * 60 * 24)))
         : null;
 
-      const order_count = (buyerOrders ?? []).length;
+      const order_count = (deliveredOrders ?? []).length;
       const aov_paise = order_count > 0 ? Math.round(spent / order_count) : 0;
 
       const tier: AdminCustomer["tier"] =
@@ -421,6 +554,7 @@ export default async function AdminPage() {
         tier,
         products_bought,
         recent_orders,
+        cancelled_orders,
         addresses,
       };
     }
@@ -431,10 +565,12 @@ export default async function AdminPage() {
       const em = u.email.toLowerCase().trim();
       const profile = custProfileMap.get(u.id);
       const userOrders = ordersByEmail.get(em) ?? [];
-      const stats = buildBuyerStats(userOrders);
+      const userCancelled = cancelledOrdersByEmail.get(em) ?? [];
+      const userInProgress = inProgressOrdersByEmail.get(em) ?? [];
+      const stats = buildBuyerStats(userOrders, userCancelled, userInProgress);
 
-      const fullName = profile?.full_name || u.user_metadata?.full_name || userOrders[0]?.customer_name || "";
-      const phone = profile?.phone || u.user_metadata?.phone || userOrders[0]?.phone || "";
+      const fullName = profile?.full_name || u.user_metadata?.full_name || userOrders[0]?.customer_name || userInProgress[0]?.customer_name || "";
+      const phone = profile?.phone || u.user_metadata?.phone || userOrders[0]?.phone || userInProgress[0]?.phone || "";
       const gender = profile?.gender || u.user_metadata?.gender || "prefer_not_to_say";
 
       const cleanPhone = phone.replace(/[^0-9]/g, "").replace(/^0/, "");
@@ -467,7 +603,7 @@ export default async function AdminPage() {
       const latest = buyerOrders[0];
       if (!latest) continue;
 
-      const stats = buildBuyerStats(buyerOrders);
+      const stats = buildBuyerStats(buyerOrders, cancelledOrdersByEmail.get(em) ?? [], inProgressOrdersByEmail.get(em) ?? []);
       const fullName = latest.customer_name || "";
       const phone = latest.phone || "";
 
@@ -524,6 +660,8 @@ export default async function AdminPage() {
         </div>
 
         <div className="admin-topbar-actions">
+          <AdminTopbarAppTools />
+
           <Link href="/seller" className="admin-topbar-portal-btn" title="Open Marketplace Seller Central">
             <Store size={13} /> Seller Central
           </Link>
@@ -543,6 +681,7 @@ export default async function AdminPage() {
       </header>
 
       <AdminDashboard
+        initialTab={initialTab}
         products={products}
         orders={orders}
         returnRequests={returnRequests}
@@ -557,6 +696,20 @@ export default async function AdminPage() {
           <AdminSellers
             initialSellers={sellers}
             initialCustomers={customers.map(({ id, email, full_name }) => ({ id, email, full_name }))}
+            sellerOrders={orders}
+            sellerReturns={returnRequests}
+            bannerPanel={
+              <SellerBanners
+                products={products.map(({ id, name, slug, size, pricePaise, imageUrl }) => ({
+                  id,
+                  name,
+                  slug,
+                  size,
+                  pricePaise,
+                  imageUrl,
+                }))}
+              />
+            }
           />
         }
         reportPanel={<AdminReports orders={reportOrders} now={new Date().toISOString()} />}

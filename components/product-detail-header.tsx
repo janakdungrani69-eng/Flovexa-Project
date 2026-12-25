@@ -6,6 +6,7 @@ import { ArrowRight, Minus, Plus, ShoppingBag, X } from "lucide-react";
 import AtelierBrandLink from "@/components/atelier-brand-link";
 import CheckoutBackButton from "@/components/checkout-back-button";
 import type { Product } from "@/lib/products";
+import { getRemainingBagTimeLabel, readValidBag, writeValidBag, type BagCartItem } from "@/lib/bag-persistence";
 
 const money = (paise: number) =>
   new Intl.NumberFormat("en-IN", {
@@ -14,12 +15,7 @@ const money = (paise: number) =>
     maximumFractionDigits: 0,
   }).format(paise / 100);
 
-interface CartItem {
-  productId: string;
-  variantId?: string;
-  size?: string;
-  quantity: number;
-}
+type CartItem = BagCartItem;
 
 export default function ProductDetailHeader({
   currentProduct,
@@ -30,21 +26,17 @@ export default function ProductDetailHeader({
 }) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(0);
 
-  // Sync cart from localStorage
+  // Sync cart from localStorage (automatically pruning >7-day expired items)
   const syncCart = () => {
-    try {
-      const stored = JSON.parse(localStorage.getItem("flovexa-cart") ?? "[]");
-      if (Array.isArray(stored)) {
-        setCart(stored);
-      }
-    } catch {
-      setCart([]);
-    }
+    const now = Date.now();
+    setNowMs(now);
+    setCart(readValidBag(now).items);
   };
 
   useEffect(() => {
-    syncCart();
+    const initTimer = window.setTimeout(syncCart, 0);
 
     const handleStorage = () => syncCart();
     const handleCartUpdated = (e: Event) => {
@@ -58,6 +50,7 @@ export default function ProductDetailHeader({
     window.addEventListener("storage", handleStorage);
     window.addEventListener("flovexa-cart-updated", handleCartUpdated);
     return () => {
+      window.clearTimeout(initTimer);
       window.removeEventListener("storage", handleStorage);
       window.removeEventListener("flovexa-cart-updated", handleCartUpdated);
     };
@@ -112,8 +105,8 @@ export default function ProductDetailHeader({
       })
       .filter((i): i is CartItem => Boolean(i));
 
-    setCart(next);
-    localStorage.setItem("flovexa-cart", JSON.stringify(next));
+    const saved = writeValidBag(next);
+    setCart(saved);
     window.dispatchEvent(new Event("storage"));
   };
 
@@ -207,6 +200,11 @@ export default function ProductDetailHeader({
             </div>
 
             <div className="drawer-summary">
+              {nowMs > 0 && (
+                <div className="bag-expiry-strip">
+                  <span>⏱ 7-Day Bag Reserve: {getRemainingBagTimeLabel(cart, nowMs)} (auto-clears after 7 days)</span>
+                </div>
+              )}
               <div>
                 <span>Subtotal</span>
                 <strong>{money(cartTotal)}</strong>

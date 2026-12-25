@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import ShippingLabelModal from "@/components/shipping-label-modal";
 import DeliveredOrderThankYouModal from "@/components/delivered-order-thank-you-modal";
+import { markBagSessionActivity, readValidBag, writeValidBag } from "@/lib/bag-persistence";
 import { generateDefaultSku } from "@/lib/products";
 import { DEFAULT_COURIER, isSelfDeliveryCarrier } from "@/lib/delivery";
 
@@ -461,17 +462,19 @@ export default function CustomerAccount({ email }: { email: string }) {
 
   function handleAddToCart(item: { product_id: string; name: string }) {
     try {
-      const stored = localStorage.getItem("flovexa-cart");
-      const cart: Array<{ productId: string; quantity: number }> = stored ? JSON.parse(stored) : [];
+      const now = Date.now();
+      markBagSessionActivity();
+      const cart = readValidBag(now).items;
       const existing = cart.find((c) => c.productId === item.product_id);
       if (existing) {
         existing.quantity += 1;
+        existing.name = item.name;
       } else {
-        cart.push({ productId: item.product_id, quantity: 1 });
+        cart.push({ productId: item.product_id, quantity: 1, name: item.name, addedAt: now });
       }
-      localStorage.setItem("flovexa-cart", JSON.stringify(cart));
+      writeValidBag(cart, now);
       setAddedProductId(item.product_id);
-      setNotice(`"${item.name}" added to your shopping bag.`);
+      setNotice(`"${item.name}" added to your shopping bag (reserved 7 days).`);
       setTimeout(() => setAddedProductId(null), 2500);
     } catch {
       setError("Could not add perfume to bag.");

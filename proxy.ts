@@ -2,6 +2,10 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 function isAuthOrProtectedPath(pathname: string): boolean {
+  if (pathname === "/admin/manifest.webmanifest" || pathname === "/admin/sw.js") {
+    return false;
+  }
+
   return (
     pathname === "/login" ||
     pathname === "/signup" ||

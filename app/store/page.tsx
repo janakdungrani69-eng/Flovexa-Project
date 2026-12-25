@@ -9,25 +9,23 @@ import { getReviewsShowcaseConfig } from "@/lib/reviews-config-server";
 
 export const revalidate = 60;
 export const metadata: Metadata = {
-  title: "Flovexa Perfumes — Official Customer Store | Luxury Perfumes India",
-  description: "Official customer storefront for Flovexa luxury Eau de Parfums. 100% authentic, long-lasting luxury perfumes crafted in India with fast pan-India delivery.",
+  title: "Flovexa Perfumes — Official Customer Store | Luxury Eau de Parfum",
+  description: "Official customer storefront for Flovexa luxury Eau de Parfums. 100% authentic, long-lasting perfumes crafted with pure European extracts.",
   keywords: [
     "Flovexa",
     "Flovexa Store",
     "Flovexa Customer Store",
     "Flovexa Perfumes",
-    "Flovexa Fragrance",
     "Buy Perfume Online India",
     "Luxury Perfumes India",
     "Flovexa Official Store",
     "Flovexa Buyer Store",
     "Eau de Parfum India",
-    "Pure fragrance oils India",
   ],
   alternates: { canonical: canonicalUrl("/") },
   openGraph: {
     title: "Flovexa Perfumes — Official Customer Store",
-    description: "Shop official Flovexa luxury Eau de Parfums. 100% authentic long-lasting perfumes.",
+    description: "Shop official Flovexa luxury Eau de Parfums. Scents That Stay.",
     url: canonicalUrl("/store"),
     type: "website",
   },

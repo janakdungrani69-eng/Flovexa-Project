@@ -19,8 +19,10 @@ import {
   Eye,
   FileSpreadsheet,
   Gamepad2,
+  Globe,
   ImagePlus,
   LayoutDashboard,
+  Menu,
   Package,
   Plus,
   Printer,
@@ -41,12 +43,15 @@ import {
   UsersRound,
   Handshake,
   Truck,
+  X,
 } from "lucide-react";
 import { generateDefaultSku, type Product } from "@/lib/products";
+import { PRODUCT_IMAGE_SPEC, standardizeProductImageToWebP } from "@/lib/image-standardizer";
 import { DEFAULT_COURIER, MAHAVIR_TRACKING_PORTAL, SELF_DELIVERY_CARRIER, isSelfDeliveryCarrier } from "@/lib/delivery";
 import AdminCustomers, { type AdminCustomer, type AbandonedCartRecord } from "@/components/admin-customers";
 import AdminStorefront from "@/components/admin-storefront";
 import AdminReviews, { type AdminReview } from "@/components/admin-reviews";
+import { AdminMobileInstallBanner } from "@/components/admin-pwa-controls";
 import type { AdminCoupon } from "@/components/admin-coupons";
 import type { AdminSeller } from "@/components/admin-sellers";
 import type { StorefrontSettings } from "@/lib/storefront-content";
@@ -145,7 +150,21 @@ const slugFromName = (value: string) =>
     .replace(/^-|-$/g, "")
     .slice(0, 140);
 
+export type AdminTab =
+  | "overview"
+  | "orders"
+  | "products"
+  | "sellers"
+  | "customers"
+  | "returns"
+  | "reports"
+  | "play"
+  | "storefront"
+  | "promotions"
+  | "reviews";
+
 export default function AdminDashboard({
+  initialTab = "overview",
   products: initialProducts,
   orders: initialOrders,
   returnRequests: initialReturns,
@@ -164,6 +183,7 @@ export default function AdminDashboard({
   categories,
   storefrontSettings,
 }: {
+  initialTab?: AdminTab;
   products: AdminProduct[];
   orders: AdminOrder[];
   returnRequests: AdminReturnRequest[];
@@ -183,9 +203,21 @@ export default function AdminDashboard({
   storefrontSettings: StorefrontSettings;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<
-    "overview" | "orders" | "products" | "sellers" | "customers" | "returns" | "reports" | "play" | "storefront" | "promotions" | "reviews"
-  >("overview");
+  const [tab, setTab] = useState<AdminTab>(initialTab);
+  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+
+  function switchTab(nextTab: AdminTab) {
+    setTab(nextTab);
+    setMessage("");
+    setMoreSheetOpen(false);
+    if (typeof window !== "undefined") {
+      const targetUrl = nextTab === "overview" ? "/admin" : `/admin?tab=${nextTab}`;
+      window.history.replaceState(null, "", targetUrl);
+      if (window.innerWidth <= 768) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
+  }
   const [products, setProducts] = useState(initialProducts);
   const [orders, setOrders] = useState(initialOrders);
   const [returnRequests, setReturnRequests] = useState(initialReturns);
@@ -241,7 +273,9 @@ export default function AdminDashboard({
   const [productSellerFilter, setProductSellerFilter] = useState("all");
   const [productStockFilter, setProductStockFilter] = useState("all");
   const [orderSearch, setOrderSearch] = useState("");
-  const [orderFilter, setOrderFilter] = useState("all");
+  const [orderFilter, setOrderFilter] = useState<
+    "active" | "completed" | "paid" | "processing" | "shipped" | "delivered" | "cancelled" | "refunded" | "pending_payment" | "all"
+  >("active");
 
   const [shipments, setShipments] = useState<
     Record<string, { trackingCarrier: string; trackingNumber: string; trackingUrl: string }>
@@ -250,6 +284,7 @@ export default function AdminDashboard({
   const [syncingOrderId, setSyncingOrderId] = useState<string | null>(null);
   const [selectedLabelOrders, setSelectedLabelOrders] = useState<ShippingLabelOrder[] | null>(null);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [brokenImageIds, setBrokenImageIds] = useState<Record<string, boolean>>({});
 
   function toggleSelectOrder(orderId: string) {
     setSelectedOrderIds((prev) =>
@@ -273,10 +308,14 @@ export default function AdminDashboard({
     setSelectedLabelOrders(targetOrders);
   }
 
-  // Key Calculations for Overview Cockpit
-  const paidTotal = useMemo(
-    () => orders.filter((order) => order.payment_status === "captured").reduce((sum, order) => sum + order.total_paise, 0),
+  // Key Calculations for Overview Cockpit (only delivered orders are counted)
+  const deliveredOnlyOrders = useMemo(
+    () => orders.filter((order) => order.status === "delivered"),
     [orders]
+  );
+  const paidTotal = useMemo(
+    () => deliveredOnlyOrders.reduce((sum, order) => sum + order.total_paise, 0),
+    [deliveredOnlyOrders]
   );
   const totalStock = useMemo(() => products.reduce((sum, item) => sum + item.stock, 0), [products]);
   const activeProducts = useMemo(() => products.filter((item) => item.active), [products]);
@@ -330,10 +369,51 @@ export default function AdminDashboard({
     });
   }, [products, productSearch, productSellerFilter, productStockFilter]);
 
+  // Order queue counts (Active vs Completed)
+  const isCompletedAdminOrder = (order: AdminOrder) =>
+    order.status === "delivered" || order.status === "cancelled" || order.status === "refunded";
+
+  const activeOrdersCount = useMemo(
+    () => orders.filter((order) => !isCompletedAdminOrder(order) && order.status !== "pending_payment").length,
+    [orders]
+  );
+  const completedOrdersCount = useMemo(
+    () => orders.filter((order) => isCompletedAdminOrder(order)).length,
+    [orders]
+  );
+  const deliveredOrdersCount = useMemo(
+    () => orders.filter((order) => order.status === "delivered").length,
+    [orders]
+  );
+  const cancelledOrdersCount = useMemo(
+    () => orders.filter((order) => order.status === "cancelled" || order.status === "refunded").length,
+    [orders]
+  );
+  const paidOrdersCount = useMemo(
+    () => orders.filter((order) => order.status === "paid").length,
+    [orders]
+  );
+  const processingOrdersCount = useMemo(
+    () => orders.filter((order) => order.status === "processing").length,
+    [orders]
+  );
+  const shippedOrdersCount = useMemo(
+    () => orders.filter((order) => order.status === "shipped").length,
+    [orders]
+  );
+
   // Filtered Orders
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
-      if (orderFilter !== "all" && order.status !== orderFilter) return false;
+      if (orderFilter === "active") {
+        if (isCompletedAdminOrder(order) || order.status === "pending_payment") return false;
+      } else if (orderFilter === "completed") {
+        if (!isCompletedAdminOrder(order)) return false;
+      } else if (orderFilter === "cancelled") {
+        if (order.status !== "cancelled" && order.status !== "refunded") return false;
+      } else if (orderFilter !== "all" && order.status !== orderFilter) {
+        return false;
+      }
       if (orderSearch.trim()) {
         const q = orderSearch.toLowerCase().trim();
         const cleanQ = q.replace(/^#/, "");
@@ -438,13 +518,17 @@ export default function AdminDashboard({
     setUploadingImage(true);
     setMessage("");
     try {
+      const preparedFile = await standardizeProductImageToWebP(
+        file,
+        PRODUCT_IMAGE_SPEC.width
+      );
       const body = new FormData();
-      body.append("image", file);
+      body.append("image", preparedFile);
       const response = await fetch("/api/admin/products/image", { method: "POST", body });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Could not upload this image.");
       setForm((current) => ({ ...current, imageUrl: result.imageUrl }));
-      setMessage("Product photo uploaded.");
+      setMessage("Product photo optimized (1200×1200 WebP) & uploaded.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not upload this image.");
     } finally {
@@ -600,47 +684,33 @@ export default function AdminDashboard({
 
         <button
           className={tab === "overview" ? "active" : ""}
-          onClick={() => {
-            setTab("overview");
-            setMessage("");
-          }}
+          onClick={() => switchTab("overview")}
         >
           <LayoutDashboard size={16} /> Overview
         </button>
 
         <button
           className={tab === "orders" ? "active" : ""}
-          onClick={() => {
-            setTab("orders");
-            setMessage("");
-          }}
+          onClick={() => switchTab("orders")}
         >
           <ShoppingBag size={16} /> Orders
-          {unfulfilledOrders.length > 0 ? (
+          {unfulfilledOrders.length > 0 && (
             <span style={{ background: "#92734c", color: "#fff", padding: "1px 6px", borderRadius: 9999 }}>
               {unfulfilledOrders.length}
             </span>
-          ) : (
-            <span>{orders.length}</span>
           )}
         </button>
 
         <button
           className={tab === "products" ? "active" : ""}
-          onClick={() => {
-            setTab("products");
-            setMessage("");
-          }}
+          onClick={() => switchTab("products")}
         >
           <Box size={16} /> Products <span>{products.length}</span>
         </button>
 
         <button
           className={tab === "sellers" ? "active" : ""}
-          onClick={() => {
-            setTab("sellers");
-            setMessage("");
-          }}
+          onClick={() => switchTab("sellers")}
         >
           <UsersRound size={16} /> Sellers
           {pendingSellers.length > 0 ? (
@@ -654,20 +724,14 @@ export default function AdminDashboard({
 
         <button
           className={tab === "customers" ? "active" : ""}
-          onClick={() => {
-            setTab("customers");
-            setMessage("");
-          }}
+          onClick={() => switchTab("customers")}
         >
           <Users size={16} /> Customers <span>{customers.length}</span>
         </button>
 
         <button
           className={tab === "returns" ? "active" : ""}
-          onClick={() => {
-            setTab("returns");
-            setMessage("");
-          }}
+          onClick={() => switchTab("returns")}
         >
           <Undo2 size={16} /> Returns
           {openReturns.length > 0 && (
@@ -679,50 +743,35 @@ export default function AdminDashboard({
 
         <button
           className={tab === "reports" ? "active" : ""}
-          onClick={() => {
-            setTab("reports");
-            setMessage("");
-          }}
+          onClick={() => switchTab("reports")}
         >
           <TrendingUp size={16} /> Sales &amp; Offer Graphs
         </button>
 
         <button
           className={tab === "play" ? "active" : ""}
-          onClick={() => {
-            setTab("play");
-            setMessage("");
-          }}
+          onClick={() => switchTab("play")}
         >
           <Gamepad2 size={16} /> Play Challenge <span>{playPlayerCount}</span>
         </button>
 
         <button
           className={tab === "promotions" ? "active" : ""}
-          onClick={() => {
-            setTab("promotions");
-            setMessage("");
-          }}
+          onClick={() => switchTab("promotions")}
         >
           <Tag size={16} /> Promotions <span>{coupons.length}</span>
         </button>
 
         <button
           className={tab === "reviews" ? "active" : ""}
-          onClick={() => {
-            setTab("reviews");
-            setMessage("");
-          }}
+          onClick={() => switchTab("reviews")}
         >
           <Star size={16} /> Reviews <span>{reviews.length}</span>
         </button>
 
         <button
           className={tab === "storefront" ? "active" : ""}
-          onClick={() => {
-            setTab("storefront");
-            setMessage("");
-          }}
+          onClick={() => switchTab("storefront")}
         >
           Storefront
         </button>
@@ -735,6 +784,8 @@ export default function AdminDashboard({
 
       {/* MAIN CONTENT AREA */}
       <section className="admin-content">
+        <AdminMobileInstallBanner />
+
         {/* TOPBAR / HEADER */}
         <div className="admin-content-head">
           <div>
@@ -831,22 +882,22 @@ export default function AdminDashboard({
             <div className="admin-stats admin-stats-4">
               <div>
                 <span>
-                  <CircleDollarSign size={15} /> GROSS STORE SALES
+                  <CircleDollarSign size={15} /> COMPLETED SALES
                 </span>
                 <b>{money(paidTotal)}</b>
-                <small>{orders.filter((o) => o.payment_status === "captured").length} paid customer orders</small>
+                <small>{deliveredOnlyOrders.length} delivered orders completed</small>
               </div>
 
               <div>
                 <span>
-                  <ShoppingBag size={15} /> ORDER VELOCITY
+                  <ShoppingBag size={15} /> COMPLETED ORDERS
                 </span>
-                <b>{orders.length}</b>
+                <b>{deliveredOnlyOrders.length}</b>
                 <small>
                   {unfulfilledOrders.length > 0 ? (
                     <strong style={{ color: "#b45309" }}>{unfulfilledOrders.length} awaiting dispatch</strong>
                   ) : (
-                    "All orders up to date"
+                    `${activeOrdersCount} active · counted on delivery`
                   )}
                 </small>
               </div>
@@ -972,10 +1023,10 @@ export default function AdminDashboard({
                   <button
                     type="button"
                     className="portal-switch-link"
-                    onClick={() => setTab("orders")}
+                    onClick={() => switchTab("orders")}
                     style={{ background: "none", border: 0, cursor: "pointer" }}
                   >
-                    View All Orders ({orders.length}) →
+                    View Orders ({deliveredOnlyOrders.length} completed) →
                   </button>
                 </div>
 
@@ -1119,13 +1170,14 @@ export default function AdminDashboard({
                             className="admin-product-swatch"
                             style={{ width: 28, height: 34, "--juice": p.accent } as React.CSSProperties}
                           >
-                            {p.imageUrl ? (
+                            {p.imageUrl && !brokenImageIds[p.id] ? (
                               <Image
                                 src={p.imageUrl}
                                 alt={p.name}
                                 width={28}
                                 height={34}
                                 unoptimized
+                                onError={() => setBrokenImageIds((curr) => ({ ...curr, [p.id]: true }))}
                                 style={{ objectFit: "cover", width: "100%", height: "100%" }}
                               />
                             ) : (
@@ -1226,7 +1278,11 @@ export default function AdminDashboard({
               <div>
                 <h2>Customer Orders Pipeline</h2>
                 <span style={{ fontSize: 11, color: "#82796d" }}>
-                  {filteredOrders.length} orders matching filters · {unfulfilledOrders.length} awaiting dispatch
+                  {orderFilter === "active"
+                    ? `${filteredOrders.length} active orders (Delivered & Cancelled auto-moved to Completed)`
+                    : orderFilter === "completed"
+                    ? `${filteredOrders.length} completed orders (${deliveredOrdersCount} delivered · ${cancelledOrdersCount} cancelled)`
+                    : `${filteredOrders.length} orders matching filter · ${unfulfilledOrders.length} awaiting dispatch`}
                 </span>
               </div>
 
@@ -1236,7 +1292,7 @@ export default function AdminDashboard({
                   <input
                     value={orderSearch}
                     onChange={(event) => setOrderSearch(event.target.value)}
-                    placeholder="Search by Order ID (FLX-...), name, phone…"
+                    placeholder="Search Order ID, customer, phone…"
                     style={{ minWidth: 200 }}
                   />
                   {orderSearch && (
@@ -1249,27 +1305,91 @@ export default function AdminDashboard({
                     </button>
                   )}
                 </label>
-
-                <label className="admin-filter">
-                  <select value={orderFilter} onChange={(event) => setOrderFilter(event.target.value)}>
-                    <option value="all">All order statuses</option>
-                    <option value="paid">Paid (Ready to ship)</option>
-                    <option value="processing">Processing</option>
-                    <option value="shipped">Shipped</option>
-                    <option value="delivered">Delivered</option>
-                    <option value="pending_payment">Payment pending</option>
-                    <option value="cancelled">Cancelled</option>
-                    <option value="refunded">Refunded</option>
-                  </select>
-                </label>
               </div>
             </div>
+
+            <div className="order-filter-pills admin-order-tabs-bar">
+              <button
+                type="button"
+                className={`filter-pill ${orderFilter === "active" ? "active" : ""}`}
+                onClick={() => setOrderFilter("active")}
+              >
+                Active Queue ({activeOrdersCount})
+              </button>
+              <button
+                type="button"
+                className={`filter-pill ${orderFilter === "paid" ? "active" : ""}`}
+                onClick={() => setOrderFilter("paid")}
+              >
+                Paid ({paidOrdersCount})
+              </button>
+              <button
+                type="button"
+                className={`filter-pill ${orderFilter === "processing" ? "active" : ""}`}
+                onClick={() => setOrderFilter("processing")}
+              >
+                Processing ({processingOrdersCount})
+              </button>
+              <button
+                type="button"
+                className={`filter-pill ${orderFilter === "shipped" ? "active" : ""}`}
+                onClick={() => setOrderFilter("shipped")}
+              >
+                Shipped ({shippedOrdersCount})
+              </button>
+              <button
+                type="button"
+                className={`filter-pill ${orderFilter === "completed" ? "active" : ""}`}
+                onClick={() => setOrderFilter("completed")}
+                title="Delivered & Cancelled orders move here automatically"
+              >
+                Completed ({completedOrdersCount})
+              </button>
+              <button
+                type="button"
+                className={`filter-pill ${orderFilter === "delivered" ? "active" : ""}`}
+                onClick={() => setOrderFilter("delivered")}
+              >
+                Delivered ({deliveredOrdersCount})
+              </button>
+              <button
+                type="button"
+                className={`filter-pill ${orderFilter === "cancelled" ? "active" : ""}`}
+                onClick={() => setOrderFilter("cancelled")}
+              >
+                Cancelled ({cancelledOrdersCount})
+              </button>
+              <button
+                type="button"
+                className={`filter-pill ${orderFilter === "all" ? "active" : ""}`}
+                onClick={() => setOrderFilter("all")}
+              >
+                All ({orders.length})
+              </button>
+            </div>
+
+            {orderFilter === "completed" && completedOrdersCount > 0 && (
+              <div className="admin-completed-banner">
+                <span>
+                  Completed Archive: <b>{deliveredOrdersCount} Delivered</b> · <b>{cancelledOrdersCount} Cancelled / Refunded</b> — active dispatch screen stays clean.
+                </span>
+              </div>
+            )}
 
             {!filteredOrders.length ? (
               <div className="admin-empty">
                 <ShoppingBag size={24} />
-                <b>No orders match your criteria</b>
-                <span>Try clearing the status filter or searching with different terms.</span>
+                <b>{orderFilter === "active" ? "All caught up — no active pending orders!" : "No orders match your criteria"}</b>
+                <span>
+                  {orderFilter === "active"
+                    ? `Delivered and cancelled orders (${completedOrdersCount}) are saved inside the Completed tab.`
+                    : "Try clearing the search or switching status tabs."}
+                </span>
+                {orderFilter !== "active" && (
+                  <button type="button" onClick={() => { setOrderSearch(""); setOrderFilter("active"); }}>
+                    Show Active Queue
+                  </button>
+                )}
               </div>
             ) : (
               <>
@@ -1825,7 +1945,7 @@ export default function AdminDashboard({
                     <div className="image-upload-controls">
                       <label className="image-upload-button">
                         <ImagePlus size={15} />
-                        {uploadingImage ? "Uploading photo…" : form.imageUrl ? "Choose another photo" : "Upload a photo"}
+                        {uploadingImage ? "Optimizing & uploading…" : form.imageUrl ? "Choose another photo" : "Upload a photo"}
                         <input
                           type="file"
                           accept="image/jpeg,image/png,image/webp"
@@ -1837,7 +1957,9 @@ export default function AdminDashboard({
                           }}
                         />
                       </label>
-                      <span>JPG, PNG or WebP · Max 5 MB</span>
+                      <span>
+                        Recommended: <b>1200 × 1200 px</b> · Ratio: <b>1:1</b> · Format: <b>WebP</b> (Auto-optimized)
+                      </span>
                       <label className="image-url-field">
                         Or paste an image link
                         <input
@@ -1913,13 +2035,14 @@ export default function AdminDashboard({
                         className="admin-product-swatch"
                         style={{ "--juice": product.accent } as React.CSSProperties}
                       >
-                        {product.imageUrl ? (
+                        {product.imageUrl && !brokenImageIds[product.id] ? (
                           <Image
                             src={product.imageUrl}
                             alt={product.name}
                             width={38}
                             height={42}
                             unoptimized
+                            onError={() => setBrokenImageIds((curr) => ({ ...curr, [product.id]: true }))}
                             style={{ objectFit: "cover", width: "100%", height: "100%" }}
                           />
                         ) : (
@@ -2093,6 +2216,189 @@ export default function AdminDashboard({
             />
           ))}
       </section>
+
+      {/* MOBILE APP BOTTOM TAB BAR */}
+      <nav className="admin-mobile-bottom-nav" aria-label="Admin Mobile App Navigation">
+        <button
+          type="button"
+          className={tab === "overview" && !moreSheetOpen ? "is-active" : ""}
+          onClick={() => switchTab("overview")}
+        >
+          <LayoutDashboard size={19} />
+          <span>Home</span>
+        </button>
+
+        <button
+          type="button"
+          className={tab === "orders" && !moreSheetOpen ? "is-active" : ""}
+          onClick={() => switchTab("orders")}
+        >
+          <span className="admin-nav-icon-wrap">
+            <ShoppingBag size={19} />
+            {unfulfilledOrders.length > 0 && (
+              <em className="admin-mobile-badge">{unfulfilledOrders.length}</em>
+            )}
+          </span>
+          <span>Orders</span>
+        </button>
+
+        <button
+          type="button"
+          className={tab === "promotions" && !moreSheetOpen ? "is-active" : ""}
+          onClick={() => switchTab("promotions")}
+        >
+          <Tag size={19} />
+          <span>Coupons</span>
+        </button>
+
+        <button
+          type="button"
+          className={tab === "reports" && !moreSheetOpen ? "is-active" : ""}
+          onClick={() => switchTab("reports")}
+        >
+          <TrendingUp size={19} />
+          <span>Sales</span>
+        </button>
+
+        <button
+          type="button"
+          className={
+            moreSheetOpen ||
+            ["products", "sellers", "customers", "returns", "play", "reviews", "storefront"].includes(tab)
+              ? "is-active"
+              : ""
+          }
+          onClick={() => setMoreSheetOpen((open) => !open)}
+        >
+          <span className="admin-nav-icon-wrap">
+            <Menu size={19} />
+            {(pendingSellers.length > 0 || openReturns.length > 0) && <em className="admin-mobile-dot" />}
+          </span>
+          <span>Menu</span>
+        </button>
+      </nav>
+
+      {/* MOBILE APP ALL-SECTIONS SHEET */}
+      {moreSheetOpen && (
+        <div
+          className="admin-mobile-sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Admin App Sections"
+          onClick={() => setMoreSheetOpen(false)}
+        >
+          <div className="admin-mobile-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="admin-mobile-sheet-head">
+              <div>
+                <span className="eyebrow">FLOVEXA ADMIN APP</span>
+                <b>All Sections &amp; Controls</b>
+              </div>
+              <button
+                type="button"
+                className="admin-mobile-sheet-close"
+                onClick={() => setMoreSheetOpen(false)}
+                aria-label="Close menu"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="admin-mobile-sheet-grid">
+              <button
+                type="button"
+                className={tab === "products" ? "is-active" : ""}
+                onClick={() => switchTab("products")}
+              >
+                <Box size={18} />
+                <b>Products</b>
+                <span>{products.length} items</span>
+              </button>
+
+              <button
+                type="button"
+                className={tab === "sellers" ? "is-active" : ""}
+                onClick={() => switchTab("sellers")}
+              >
+                <UsersRound size={18} />
+                <b>Sellers</b>
+                <span>{pendingSellers.length > 0 ? `${pendingSellers.length} pending` : `${sellers.length} total`}</span>
+              </button>
+
+              <button
+                type="button"
+                className={tab === "customers" ? "is-active" : ""}
+                onClick={() => switchTab("customers")}
+              >
+                <Users size={18} />
+                <b>Customers</b>
+                <span>{customers.length} CRM</span>
+              </button>
+
+              <button
+                type="button"
+                className={tab === "returns" ? "is-active" : ""}
+                onClick={() => switchTab("returns")}
+              >
+                <Undo2 size={18} />
+                <b>Returns</b>
+                <span>{openReturns.length > 0 ? `${openReturns.length} open` : `${returnRequests.length} total`}</span>
+              </button>
+
+              <button
+                type="button"
+                className={tab === "play" ? "is-active" : ""}
+                onClick={() => switchTab("play")}
+              >
+                <Gamepad2 size={18} />
+                <b>Play Challenge</b>
+                <span>{playPlayerCount} players</span>
+              </button>
+
+              <button
+                type="button"
+                className={tab === "reviews" ? "is-active" : ""}
+                onClick={() => switchTab("reviews")}
+              >
+                <Star size={18} />
+                <b>Reviews</b>
+                <span>{reviews.length} ratings</span>
+              </button>
+
+              <button
+                type="button"
+                className={tab === "storefront" ? "is-active" : ""}
+                onClick={() => switchTab("storefront")}
+              >
+                <Globe size={18} />
+                <b>Storefront</b>
+                <span>Home &amp; categories</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreSheetOpen(false);
+                  setExportModalType("orders");
+                  setExportModalOpen(true);
+                }}
+              >
+                <FileSpreadsheet size={18} />
+                <b>Export Excel</b>
+                <span>Download CSV</span>
+              </button>
+            </div>
+
+            <div className="admin-mobile-sheet-links">
+              <Link href="/seller" onClick={() => setMoreSheetOpen(false)}>
+                <Store size={15} /> Open Seller Central
+              </Link>
+              <Link href="/store" target="_blank" onClick={() => setMoreSheetOpen(false)}>
+                <ExternalLink size={15} /> View Live Storefront
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* SHIPPING LABEL MODAL (SUPPORTS SINGLE AND BATCH COMBINED PDF) */}
       {selectedLabelOrders && selectedLabelOrders.length > 0 && (

@@ -53,7 +53,6 @@ export async function GET() {
         tracking_url
       `)
       .neq("status", "pending_payment")
-      .neq("status", "cancelled")
       .order("created_at", { ascending: false })
       .limit(300);
 
@@ -67,10 +66,10 @@ export async function GET() {
       if (order.order_number === "FLX-261024-277F15EE" || order.id === "abadb627-06cb-474b-bef7-6a746d1309ce") {
         return false;
       }
-      const isPaid =
+      const isPaidOrClosed =
         order.payment_status === "captured" ||
-        ["paid", "processing", "shipped", "delivered"].includes(order.status);
-      return isPaid && !["cancelled", "refunded"].includes(order.status);
+        ["paid", "processing", "shipped", "delivered", "cancelled", "refunded"].includes(order.status);
+      return isPaidOrClosed && order.status !== "pending_payment";
     });
 
     if (!orderList.length) {
@@ -96,7 +95,8 @@ export async function GET() {
         .order("created_at", { ascending: false }),
     ]);
 
-    const itemsByOrder = new Map<string, any[]>();
+    type SellerOrderItemRow = NonNullable<typeof itemsResult.data>[number];
+    const itemsByOrder = new Map<string, SellerOrderItemRow[]>();
     for (const item of itemsResult.data || []) {
       const list = itemsByOrder.get(item.order_id) || [];
       list.push(item);
@@ -132,6 +132,9 @@ export async function GET() {
         ? null
         : (fulfillmentData?.tracking_url || order.tracking_url || (trackingNum ? buildTrackingUrl(rawCarrier, trackingNum) : null));
 
+      const orderClosedStatus =
+        order.status === "cancelled" || order.status === "refunded" ? order.status : null;
+
       return [{
         id: order.id,
         order_number: order.order_number,
@@ -142,7 +145,7 @@ export async function GET() {
         created_at: order.created_at,
         order_items: orderItems,
         fulfillment: {
-          status: fulfillmentData?.status || order.status || "paid",
+          status: orderClosedStatus || fulfillmentData?.status || order.status || "paid",
           tracking_carrier: rawCarrier,
           tracking_number: trackingNum,
           tracking_url: trackingUrl,
@@ -160,10 +163,17 @@ export async function GET() {
       }];
     });
 
-    const grossSalesPaise = orders.reduce(
-      (sum, order) => sum + (order.order_items || []).reduce((sub, it) => sub + (it.line_total_paise || 0), 0),
-      0
-    );
+    const grossSalesPaise = orders
+      .filter(
+        (order) =>
+          (order.status === "delivered" || order.fulfillment.status === "delivered") &&
+          !["cancelled", "refunded"].includes(order.status) &&
+          !["cancelled", "refunded"].includes(order.fulfillment.status)
+      )
+      .reduce(
+        (sum, order) => sum + (order.order_items || []).reduce((sub, it) => sub + (it.line_total_paise || 0), 0),
+        0
+      );
 
     return NextResponse.json({ orders, returns, grossSalesPaise });
   } catch (error) {

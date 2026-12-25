@@ -57,11 +57,7 @@ export default function AdminReports({ orders, now }: { orders: AdminReportOrder
     const validOrders = orders.filter((order) => {
       const createdMs = new Date(order.created_at).getTime();
       if (range > 0 && createdMs < since) return false;
-      const isCancelled = ["cancelled", "refunded"].includes(order.status ?? "");
-      const isPaid =
-        order.payment_status === "captured" ||
-        ["paid", "processing", "shipped", "delivered"].includes(order.status ?? "");
-      return isPaid && !isCancelled;
+      return order.status === "delivered";
     });
 
     let totalRevenuePaise = 0;

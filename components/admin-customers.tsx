@@ -8,20 +8,21 @@ import {
   ChevronUp,
   Clock,
   Crown,
-  ExternalLink,
+  Eye,
   FileSpreadsheet,
   Flame,
   Mail,
   MapPin,
   MessageCircle,
   Package,
+  Phone,
   Repeat,
   Save,
   Search,
   ShoppingBag,
   Sparkles,
   TrendingUp,
-  UserCheck,
+  Truck,
   UserPlus,
   Users,
   X,
@@ -32,8 +33,10 @@ export type CustomerProductPurchase = {
   product_id?: string | null;
   product_name: string;
   size: string;
-  total_quantity: number; // Kitni bar kharida (purchase count / bottles bought)
+  total_quantity: number; // Kitni bottles kharidi
+  order_count?: number; // Kitni alag orders me kharida
   total_spent_paise: number;
+  first_purchased_at?: string;
   last_purchased_at: string;
 };
 
@@ -44,7 +47,11 @@ export type CustomerOrderRecord = {
   status: string;
   payment_status: string;
   created_at: string;
-  items: { product_name: string; size: string; quantity: number }[];
+  coupon_code?: string | null;
+  discount_paise?: number;
+  tracking_carrier?: string | null;
+  tracking_number?: string | null;
+  items: { product_name: string; size: string; quantity: number; line_total_paise?: number }[];
   address_snippet?: string;
 };
 
@@ -86,6 +93,7 @@ export type AdminCustomer = {
   is_guest?: boolean;
   products_bought: CustomerProductPurchase[];
   recent_orders: CustomerOrderRecord[];
+  cancelled_orders?: CustomerOrderRecord[];
   addresses: CustomerAddressRecord[];
   whatsapp_url?: string;
   in_cart_count?: number;
@@ -110,9 +118,21 @@ export default function AdminCustomers({
   const [filterTab, setFilterTab] = useState<"all" | "vip" | "repeat" | "active" | "leads" | "abandoned">("all");
   const [sortBy, setSortBy] = useState<"spend" | "orders" | "recent" | "oldest">("spend");
   const [expandedCustomerId, setExpandedCustomerId] = useState<string | null>(null);
+  const [inspectedCustomerId, setInspectedCustomerId] = useState<string | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<"perfumes" | "orders" | "cancelled">("perfumes");
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState("");
   const [message, setMessage] = useState("");
+
+  const inspectedCustomer = useMemo(
+    () => (inspectedCustomerId ? customers.find((c) => c.id === inspectedCustomerId) ?? null : null),
+    [customers, inspectedCustomerId]
+  );
+
+  function openAccountInspector(customerId: string) {
+    setInspectedCustomerId(customerId);
+    setInspectorTab("perfumes");
+  }
 
   // Segment Counts
   const vipCustomers = useMemo(() => customers.filter((c) => c.tier === "vip"), [customers]);
@@ -358,8 +378,7 @@ export default function AdminCustomers({
           <span>
             {" "}
             Click the green <strong>WhatsApp</strong> button on any customer or in-cart shopper to connect instantly with a personalized
-            greeting. Use the <strong>"Fragrances Purchased"</strong> dropdown to see exactly which perfume each buyer
-            purchased and how many times they re-ordered.
+            greeting. Click <strong>View Full Account</strong> on any buyer to see every perfume bought, total bottles, and exact order dates.
           </span>
         </div>
       </div>
@@ -509,7 +528,7 @@ export default function AdminCustomers({
             <div className="admin-empty" style={{ padding: "40px 20px" }}>
               <ShoppingBag size={28} />
               <b>No incomplete carts found</b>
-              <span>All customers who added perfumes to their cart either completed checkout or haven't left items behind.</span>
+              <span>All customers who added perfumes to their cart either completed checkout or haven&apos;t left items behind.</span>
             </div>
           ) : (
             <div style={{ display: "grid", gap: 12 }}>
@@ -694,6 +713,14 @@ export default function AdminCustomers({
                       <Mail size={13} /> Email
                     </a>
 
+                    <button
+                      type="button"
+                      className="btn-customer-inspect"
+                      onClick={() => openAccountInspector(customer.id)}
+                    >
+                      <Eye size={13} /> View Full Account
+                    </button>
+
                     {customer.order_count > 0 && (
                       <button
                         type="button"
@@ -702,11 +729,11 @@ export default function AdminCustomers({
                       >
                         {isExpanded ? (
                           <>
-                            <ChevronUp size={13} /> Hide History
+                            <ChevronUp size={13} /> Hide Quick View
                           </>
                         ) : (
                           <>
-                            <ChevronDown size={13} /> Purchase History ({customer.products_bought.length} Scents)
+                            <ChevronDown size={13} /> {customer.products_bought.length} Scents
                           </>
                         )}
                       </button>
@@ -775,6 +802,40 @@ export default function AdminCustomers({
                     </span>
                   </div>
                 </div>
+
+                {/* Quick Perfumes Summary Strip (Always Visible on Card) */}
+                {(customer.products_bought.length > 0 || (customer.cancelled_orders?.length ?? 0) > 0) && (
+                  <div className="ccl-scents-preview">
+                    {customer.products_bought.length > 0 && (
+                      <div className="ccl-scents-chips">
+                        <span className="ccl-scents-label">Perfumes Bought:</span>
+                        {customer.products_bought.slice(0, 4).map((p, idx) => (
+                          <span key={`${customer.id}-chip-${idx}`} className="ccl-scent-chip">
+                            <Package size={11} />
+                            <b>{p.product_name}</b> ({p.size}) × {p.total_quantity}
+                            <small>
+                              · {new Date(p.last_purchased_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                            </small>
+                          </span>
+                        ))}
+                        {customer.products_bought.length > 4 && (
+                          <button
+                            type="button"
+                            className="ccl-scent-more-btn"
+                            onClick={() => openAccountInspector(customer.id)}
+                          >
+                            +{customer.products_bought.length - 4} more
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {(customer.cancelled_orders?.length ?? 0) > 0 && (
+                      <span className="ccl-cancelled-chip">
+                        {customer.cancelled_orders?.length} Cancelled Order{(customer.cancelled_orders?.length ?? 0) > 1 ? "s" : ""}
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {/* Collapsible Purchase History & Products Breakdown Drawer */}
                 {isExpanded && (
@@ -927,6 +988,327 @@ export default function AdminCustomers({
         )}
       </div>
       )}
+
+      {/* FULL CUSTOMER ACCOUNT INSPECTOR MODAL */}
+      {inspectedCustomer && (() => {
+        const cleanPhone = inspectedCustomer.phone.replace(/[^0-9]/g, "").replace(/^0/, "");
+        const fullPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+        const waHref =
+          inspectedCustomer.whatsapp_url ||
+          (cleanPhone
+            ? `https://wa.me/${fullPhone}?text=Hello%20${encodeURIComponent(
+                inspectedCustomer.full_name || "Customer"
+              )},%20greetings%20from%20Flovexa%20Perfumes!`
+            : undefined);
+        const totalBottles = inspectedCustomer.products_bought.reduce((s, p) => s + p.total_quantity, 0);
+        const cancelledList = inspectedCustomer.cancelled_orders ?? [];
+
+        return (
+          <div
+            className="ccl-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Customer Full Account Details"
+            onClick={() => setInspectedCustomerId(null)}
+          >
+            <div className="ccl-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="ccl-modal-head">
+                <div className="ccl-modal-identity">
+                  <div className="ccl-avatar" style={{ width: 46, height: 46, fontSize: 18 }}>
+                    {inspectedCustomer.full_name ? inspectedCustomer.full_name.slice(0, 1).toUpperCase() : "C"}
+                  </div>
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <h3>{inspectedCustomer.full_name || "Flovexa Customer"}</h3>
+                      <span className="ccl-modal-tier">{inspectedCustomer.tier.toUpperCase()}</span>
+                    </div>
+                    <p>
+                      {inspectedCustomer.email}
+                      {inspectedCustomer.phone ? ` · ${inspectedCustomer.phone}` : ""}
+                    </p>
+                    <small>
+                      <Calendar size={11} style={{ display: "inline", verticalAlign: "middle" }} /> Joined{" "}
+                      {new Date(inspectedCustomer.created_at).toLocaleDateString("en-IN", { dateStyle: "medium" })}
+                      {inspectedCustomer.last_sign_in_at
+                        ? ` · Last Login ${new Date(inspectedCustomer.last_sign_in_at).toLocaleDateString("en-IN", { dateStyle: "medium" })}`
+                        : ""}
+                    </small>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="ccl-modal-close"
+                  onClick={() => setInspectedCustomerId(null)}
+                  aria-label="Close customer profile"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="ccl-modal-actions-bar">
+                {waHref && (
+                  <a href={waHref} target="_blank" rel="noreferrer" className="btn-customer-whatsapp">
+                    <MessageCircle size={14} /> WhatsApp Customer
+                  </a>
+                )}
+                {inspectedCustomer.phone && (
+                  <a href={`tel:${inspectedCustomer.phone}`} className="btn-customer-email">
+                    <Phone size={14} /> Call {inspectedCustomer.phone}
+                  </a>
+                )}
+                <a href={`mailto:${inspectedCustomer.email}`} className="btn-customer-email">
+                  <Mail size={14} /> Send Email
+                </a>
+              </div>
+
+              <div className="ccl-modal-body">
+                {/* Summary KPI Row */}
+                <div className="ccl-modal-kpis">
+                  <div>
+                    <span>Confirmed Orders</span>
+                    <b>{inspectedCustomer.order_count}</b>
+                  </div>
+                  <div>
+                    <span>Total Bottles Bought</span>
+                    <b>{totalBottles}</b>
+                  </div>
+                  <div>
+                    <span>Total Lifetime Spend</span>
+                    <b style={{ color: "#9e7740" }}>{money(inspectedCustomer.spent_paise)}</b>
+                  </div>
+                  <div>
+                    <span>Avg Order Value</span>
+                    <b>
+                      {money(
+                        inspectedCustomer.aov_paise ??
+                          (inspectedCustomer.order_count ? inspectedCustomer.spent_paise / inspectedCustomer.order_count : 0)
+                      )}
+                    </b>
+                  </div>
+                </div>
+
+                {/* Inspector Sub-Tabs */}
+                <div className="ccl-modal-tabs">
+                  <button
+                    type="button"
+                    className={inspectorTab === "perfumes" ? "is-active" : ""}
+                    onClick={() => setInspectorTab("perfumes")}
+                  >
+                    <Flame size={14} /> Perfumes Bought ({inspectedCustomer.products_bought.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={inspectorTab === "orders" ? "is-active" : ""}
+                    onClick={() => setInspectorTab("orders")}
+                  >
+                    <ShoppingBag size={14} /> All Orders Timeline ({inspectedCustomer.recent_orders.length})
+                  </button>
+                  {cancelledList.length > 0 && (
+                    <button
+                      type="button"
+                      className={inspectorTab === "cancelled" ? "is-active" : ""}
+                      onClick={() => setInspectorTab("cancelled")}
+                    >
+                      Cancelled Orders ({cancelledList.length})
+                    </button>
+                  )}
+                </div>
+
+                {inspectorTab === "perfumes" && (
+                  <div className="ccl-modal-section">
+                    {inspectedCustomer.products_bought.length === 0 ? (
+                      <div className="ccl-modal-empty">
+                        Is customer ne abhi tak koi perfume order nahi kiya hai.
+                      </div>
+                    ) : (
+                      <div className="ccl-modal-perfume-list">
+                        {inspectedCustomer.products_bought.map((p, idx) => (
+                          <div key={`modal-perf-${idx}`} className="ccl-modal-perfume-card">
+                            <div>
+                              <b>{p.product_name}</b>
+                              <span>{p.size}</span>
+                            </div>
+                            <div className="ccl-modal-perfume-stats">
+                              <span className={p.total_quantity > 1 ? "qty-repeat-pill" : "qty-single-pill"}>
+                                {p.total_quantity} Bottle{p.total_quantity > 1 ? "s" : ""} ({p.order_count ?? 1} Order
+                                {(p.order_count ?? 1) > 1 ? "s" : ""})
+                              </span>
+                              <strong>{money(p.total_spent_paise)}</strong>
+                            </div>
+                            <div className="ccl-modal-perfume-dates">
+                              {p.first_purchased_at && p.first_purchased_at !== p.last_purchased_at && (
+                                <span>
+                                  First bought:{" "}
+                                  {new Date(p.first_purchased_at).toLocaleDateString("en-IN", { dateStyle: "medium" })}
+                                </span>
+                              )}
+                              <span>
+                                <Clock size={11} style={{ display: "inline", verticalAlign: "middle" }} /> Last bought:{" "}
+                                {new Date(p.last_purchased_at).toLocaleString("en-IN", {
+                                  dateStyle: "medium",
+                                  timeStyle: "short",
+                                })}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {inspectorTab === "orders" && (
+                  <div className="ccl-modal-section">
+                    {inspectedCustomer.recent_orders.length === 0 ? (
+                      <div className="ccl-modal-empty">No confirmed orders found for this account.</div>
+                    ) : (
+                      <div className="ccl-modal-timeline">
+                        {inspectedCustomer.recent_orders.map((ord) => (
+                          <div key={`modal-ord-${ord.id}`} className="ccl-modal-order-card">
+                            <div className="ccl-modal-order-top">
+                              <div>
+                                <span className="ccl-ord-num">{ord.order_number}</span>
+                                <small>
+                                  {new Date(ord.created_at).toLocaleString("en-IN", {
+                                    dateStyle: "medium",
+                                    timeStyle: "short",
+                                  })}
+                                </small>
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                <span className={`order-status status-${ord.status}`}>{ord.status.replaceAll("_", " ")}</span>
+                                <strong>{money(ord.total_paise)}</strong>
+                              </div>
+                            </div>
+
+                            <div className="ccl-modal-order-items">
+                              {ord.items.map((item, iIdx) => (
+                                <div key={iIdx} className="ccl-modal-order-line">
+                                  <span>
+                                    <b>{item.product_name}</b> · {item.size} × {item.quantity}
+                                  </span>
+                                  {item.line_total_paise ? <span>{money(item.line_total_paise)}</span> : null}
+                                </div>
+                              ))}
+                            </div>
+
+                            <div className="ccl-modal-order-meta">
+                              {ord.coupon_code && (
+                                <span className="ccl-modal-coupon-tag">
+                                  Coupon: {ord.coupon_code}
+                                  {ord.discount_paise ? ` (−${money(ord.discount_paise)})` : ""}
+                                </span>
+                              )}
+                              {ord.tracking_number && (
+                                <span>
+                                  <Truck size={11} style={{ display: "inline", verticalAlign: "middle" }} />{" "}
+                                  {ord.tracking_carrier || "Courier"}: {ord.tracking_number}
+                                </span>
+                              )}
+                              {ord.address_snippet && (
+                                <span>
+                                  <MapPin size={11} style={{ display: "inline", verticalAlign: "middle" }} />{" "}
+                                  {ord.address_snippet}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {inspectorTab === "cancelled" && (
+                  <div className="ccl-modal-section">
+                    <div className="ccl-modal-timeline">
+                      {cancelledList.map((ord) => (
+                        <div key={`modal-can-${ord.id}`} className="ccl-modal-order-card is-cancelled">
+                          <div className="ccl-modal-order-top">
+                            <div>
+                              <span className="ccl-ord-num">{ord.order_number}</span>
+                              <small>
+                                {new Date(ord.created_at).toLocaleString("en-IN", {
+                                  dateStyle: "medium",
+                                  timeStyle: "short",
+                                })}
+                              </small>
+                            </div>
+                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                              <span className={`order-status status-${ord.status}`}>{ord.status}</span>
+                              <strong>{money(ord.total_paise)}</strong>
+                            </div>
+                          </div>
+                          <div className="ccl-modal-order-items">
+                            {ord.items.map((item, iIdx) => (
+                              <div key={iIdx} className="ccl-modal-order-line">
+                                <span>
+                                  <b>{item.product_name}</b> · {item.size} × {item.quantity}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Saved / Used Delivery Addresses */}
+                {inspectedCustomer.addresses.length > 0 && (
+                  <div className="ccl-modal-section" style={{ marginTop: 16 }}>
+                    <div className="ccl-section-head">
+                      <MapPin size={14} style={{ color: "#aa8050" }} />
+                      <h4>Delivery Addresses ({inspectedCustomer.addresses.length})</h4>
+                    </div>
+                    <div className="ccl-addresses-grid">
+                      {inspectedCustomer.addresses.map((addr, aIdx) => (
+                        <div key={aIdx} className="ccl-address-card">
+                          <span>
+                            {addr.line1}
+                            {addr.line2 ? `, ${addr.line2}` : ""},{" "}
+                            <b>
+                              {addr.city}, {addr.state} — {addr.pincode}
+                            </b>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Private Note inside Inspector */}
+                <div className="ccl-note-box" style={{ marginTop: 16, borderRadius: 10 }}>
+                  <label className="customer-note-field">
+                    <span>
+                      Private Admin Note for <b>{inspectedCustomer.full_name || inspectedCustomer.email}</b>
+                    </span>
+                    <textarea
+                      rows={2}
+                      maxLength={1000}
+                      value={notes[inspectedCustomer.id] ?? inspectedCustomer.admin_note}
+                      onChange={(event) =>
+                        setNotes((all) => ({ ...all, [inspectedCustomer.id]: event.target.value }))
+                      }
+                      placeholder="Write preferences, VIP notes, delivery requests..."
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="customer-note-save"
+                    disabled={busyId === inspectedCustomer.id}
+                    onClick={() => void saveNote(inspectedCustomer)}
+                  >
+                    <Save size={13} />
+                    {busyId === inspectedCustomer.id ? "Saving…" : "Save Note"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

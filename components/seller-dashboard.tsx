@@ -43,6 +43,7 @@ import {
 import ShippingLabelModal, { type ShippingLabelOrder } from "@/components/shipping-label-modal";
 import SellerBanners from "@/components/seller-banners";
 import { generateDefaultSku } from "@/lib/products";
+import { PRODUCT_IMAGE_SPEC, standardizeProductImageToWebP } from "@/lib/image-standardizer";
 import { downloadCsvFile, formatPhoneForExcel, formatDateForExcel } from "@/lib/excel-export";
 import { DEFAULT_COURIER, MAHAVIR_TRACKING_PORTAL, SELF_DELIVERY_CARRIER, isSelfDeliveryCarrier } from "@/lib/delivery";
 
@@ -272,7 +273,9 @@ export default function SellerDashboard({
 
   // Order Search & Filter State
   const [orderSearchQuery, setOrderSearchQuery] = useState("");
-  const [orderStatusFilter, setOrderStatusFilter] = useState<"all" | "pending" | "shipped" | "delivered">("all");
+  const [orderStatusFilter, setOrderStatusFilter] = useState<
+    "active" | "pending" | "shipped" | "completed" | "delivered" | "cancelled" | "all"
+  >("active");
 
   // Inline Quick Stock Edits
   const [stockDrafts, setStockDrafts] = useState<Record<string, number>>({});
@@ -312,16 +315,39 @@ export default function SellerDashboard({
   }, [products]);
 
   // Order Metrics
+  const isSellerCompleted = (o: SellerOrder) =>
+    ["delivered", "cancelled", "refunded"].includes(o.fulfillment.status) ||
+    ["cancelled", "refunded"].includes(o.status);
+
+  const activeOrdersCount = useMemo(
+    () => orders.filter((o) => !isSellerCompleted(o)).length,
+    [orders]
+  );
+  const completedOrdersCount = useMemo(
+    () => orders.filter((o) => isSellerCompleted(o)).length,
+    [orders]
+  );
   const pendingOrdersCount = useMemo(
-    () => orders.filter((o) => o.fulfillment.status === "paid" || o.fulfillment.status === "processing").length,
+    () => orders.filter((o) => !isSellerCompleted(o) && (o.fulfillment.status === "paid" || o.fulfillment.status === "processing")).length,
     [orders]
   );
   const shippedOrdersCount = useMemo(
-    () => orders.filter((o) => o.fulfillment.status === "shipped").length,
+    () => orders.filter((o) => !isSellerCompleted(o) && o.fulfillment.status === "shipped").length,
     [orders]
   );
   const deliveredOrdersCount = useMemo(
     () => orders.filter((o) => o.fulfillment.status === "delivered").length,
+    [orders]
+  );
+  const cancelledOrdersCount = useMemo(
+    () =>
+      orders.filter(
+        (o) =>
+          o.fulfillment.status === "cancelled" ||
+          o.fulfillment.status === "refunded" ||
+          o.status === "cancelled" ||
+          o.status === "refunded"
+      ).length,
     [orders]
   );
 
@@ -338,12 +364,26 @@ export default function SellerDashboard({
   // Filtered Orders for Merchant Orders Tab
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
-      if (orderStatusFilter === "pending") {
-        if (order.fulfillment.status !== "paid" && order.fulfillment.status !== "processing") return false;
+      const completed = isSellerCompleted(order);
+      if (orderStatusFilter === "active") {
+        if (completed) return false;
+      } else if (orderStatusFilter === "completed") {
+        if (!completed) return false;
+      } else if (orderStatusFilter === "pending") {
+        if (completed || (order.fulfillment.status !== "paid" && order.fulfillment.status !== "processing")) return false;
       } else if (orderStatusFilter === "shipped") {
-        if (order.fulfillment.status !== "shipped") return false;
+        if (completed || order.fulfillment.status !== "shipped") return false;
       } else if (orderStatusFilter === "delivered") {
         if (order.fulfillment.status !== "delivered") return false;
+      } else if (orderStatusFilter === "cancelled") {
+        if (
+          order.fulfillment.status !== "cancelled" &&
+          order.fulfillment.status !== "refunded" &&
+          order.status !== "cancelled" &&
+          order.status !== "refunded"
+        ) {
+          return false;
+        }
       }
 
       if (orderSearchQuery.trim()) {
@@ -966,51 +1006,8 @@ export default function SellerDashboard({
     });
   }
 
-  async function compressImage(file: File, maxDimension = 1600, quality = 0.85): Promise<File> {
-    if (typeof window === "undefined") return file;
-    if (file.size <= 500 * 1024) return file;
-    return new Promise((resolve) => {
-      try {
-        const img = new window.Image();
-        const objectUrl = URL.createObjectURL(file);
-        img.onload = () => {
-          URL.revokeObjectURL(objectUrl);
-          let width = img.width;
-          let height = img.height;
-          if (width > maxDimension || height > maxDimension) {
-            if (width > height) {
-              height = Math.round((height * maxDimension) / width);
-              width = maxDimension;
-            } else {
-              width = Math.round((width * maxDimension) / height);
-              height = maxDimension;
-            }
-          }
-          const canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) return resolve(file);
-          ctx.drawImage(img, 0, 0, width, height);
-          canvas.toBlob(
-            (blob) => {
-              if (!blob || blob.size >= file.size) return resolve(file);
-              const compressedFile = new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), {
-                type: "image/jpeg",
-                lastModified: Date.now(),
-              });
-              resolve(compressedFile);
-            },
-            "image/jpeg",
-            quality
-          );
-        };
-        img.onerror = () => resolve(file);
-        img.src = objectUrl;
-      } catch {
-        resolve(file);
-      }
-    });
+  async function compressImage(file: File): Promise<File> {
+    return standardizeProductImageToWebP(file, PRODUCT_IMAGE_SPEC.width, 0.9);
   }
 
   async function uploadVariantPhoto(variantIndex: number, fileList: FileList | null) {
@@ -1410,7 +1407,7 @@ export default function SellerDashboard({
   }
 
   const tabs = [
-    { id: "orders" as const, label: "Customer Orders", icon: ClipboardList, count: orders.length },
+    { id: "orders" as const, label: "Customer Orders", icon: ClipboardList, count: activeOrdersCount },
     { id: "products" as const, label: "Catalogue & Products", icon: Package, count: products.length },
     { id: "banners" as const, label: "Hero Banners", icon: ImageIcon },
     { id: "returns" as const, label: "Returns", icon: Undo2, count: returns.length },
@@ -1650,8 +1647,8 @@ export default function SellerDashboard({
                       <div className="seller-variant-photo-mode-strip">
                         <div className="seller-variant-photo-mode-info">
                           <ImageIcon size={14} />
-                          <strong>Bottle Photo Mode:</strong>
-                          <span>Same photo for all sizes OR specific photo per size</span>
+                          <strong>Product Main Image:</strong>
+                          <span>Recommended: 1200 × 1200 px · Ratio: 1:1 · WebP (auto-optimized on upload)</span>
                         </div>
                         <div className="seller-variant-photo-actions">
                           <label className="seller-variant-action-pill highlight" title="Upload main perfume bottle cover photo directly">
@@ -2121,7 +2118,7 @@ export default function SellerDashboard({
                                   />
                                   <UploadCloud size={30} className="seller-live-upload-icon" />
                                   <strong>Upload Bottle Photo</strong>
-                                  <span>Click or tap here to pick photo & preview live</span>
+                                  <span>Recommended: 1200 × 1200 px · 1:1 · WebP</span>
                                 </label>
                               )}
                               {discount > 0 && <span className="seller-live-discount-ribbon">{discount}% OFF</span>}
@@ -2322,9 +2319,9 @@ export default function SellerDashboard({
                 {tab === "orders" && (
                   <div className="seller-stats seller-stats-orders">
                     <div>
-                      <span className="seller-stat-label">TOTAL ORDERS</span>
-                      <b>{orders.length}</b>
-                      <small>All-time captured orders</small>
+                      <span className="seller-stat-label">COMPLETED ORDERS</span>
+                      <b>{deliveredOrdersCount}</b>
+                      <small>Counted only after delivery</small>
                     </div>
                     <div className={pendingOrdersCount > 0 ? "seller-stat-highlight-pending" : ""}>
                       <span className="seller-stat-label">PENDING DISPATCH</span>
@@ -2364,8 +2361,8 @@ export default function SellerDashboard({
                     </div>
                     <div>
                       <span className="seller-stat-label">RETURN RATE</span>
-                      <b>{orders.length > 0 ? `${((returns.length / orders.length) * 100).toFixed(1)}%` : "0%"}</b>
-                      <small>Against total orders</small>
+                      <b>{deliveredOrdersCount > 0 ? `${((returns.length / deliveredOrdersCount) * 100).toFixed(1)}%` : "0%"}</b>
+                      <small>Against delivered orders</small>
                     </div>
                   </div>
                 )}
@@ -2376,17 +2373,17 @@ export default function SellerDashboard({
                     <div>
                       <span className="seller-stat-label">GROSS PRODUCT SALES</span>
                       <b>{money(grossSales)}</b>
-                      <small>Captured revenue</small>
+                      <small>From delivered orders only</small>
                     </div>
                     <div>
-                      <span className="seller-stat-label">TOTAL ORDERS</span>
-                      <b>{orders.length}</b>
-                      <small>Customer purchases</small>
+                      <span className="seller-stat-label">COMPLETED ORDERS</span>
+                      <b>{deliveredOrdersCount}</b>
+                      <small>Counted after delivery</small>
                     </div>
                     <div>
                       <span className="seller-stat-label">AVG ORDER VALUE</span>
-                      <b>{orders.length > 0 ? money(Math.round(grossSales / orders.length)) : money(0)}</b>
-                      <small>Average order basket</small>
+                      <b>{deliveredOrdersCount > 0 ? money(Math.round(grossSales / deliveredOrdersCount)) : money(0)}</b>
+                      <small>Average delivered basket</small>
                     </div>
                     <div>
                       <span className="seller-stat-label">SETTLEMENT</span>
@@ -2764,14 +2761,14 @@ export default function SellerDashboard({
                     <div className="seller-filter-pills">
                       <button
                         type="button"
-                        className={orderStatusFilter === "all" ? "active" : ""}
-                        onClick={() => setOrderStatusFilter("all")}
+                        className={`${orderStatusFilter === "active" ? "active" : ""} ${activeOrdersCount > 0 ? "has-badge" : ""}`}
+                        onClick={() => setOrderStatusFilter("active")}
                       >
-                        All Orders ({orders.length})
+                        Active Queue ({activeOrdersCount})
                       </button>
                       <button
                         type="button"
-                        className={`${orderStatusFilter === "pending" ? "active" : ""} ${pendingOrdersCount > 0 ? "has-badge" : ""}`}
+                        className={orderStatusFilter === "pending" ? "active" : ""}
                         onClick={() => setOrderStatusFilter("pending")}
                       >
                         Pending Dispatch ({pendingOrdersCount})
@@ -2785,10 +2782,32 @@ export default function SellerDashboard({
                       </button>
                       <button
                         type="button"
+                        className={orderStatusFilter === "completed" ? "active" : ""}
+                        onClick={() => setOrderStatusFilter("completed")}
+                        title="Includes all Delivered and Cancelled orders"
+                      >
+                        Completed ({completedOrdersCount})
+                      </button>
+                      <button
+                        type="button"
                         className={orderStatusFilter === "delivered" ? "active" : ""}
                         onClick={() => setOrderStatusFilter("delivered")}
                       >
                         Delivered ({deliveredOrdersCount})
+                      </button>
+                      <button
+                        type="button"
+                        className={orderStatusFilter === "cancelled" ? "active" : ""}
+                        onClick={() => setOrderStatusFilter("cancelled")}
+                      >
+                        Cancelled ({cancelledOrdersCount})
+                      </button>
+                      <button
+                        type="button"
+                        className={orderStatusFilter === "all" ? "active" : ""}
+                        onClick={() => setOrderStatusFilter("all")}
+                      >
+                        All ({orders.length})
                       </button>
                     </div>
                   </div>
@@ -2813,10 +2832,10 @@ export default function SellerDashboard({
                   <button
                     onClick={() => {
                       setOrderSearchQuery("");
-                      setOrderStatusFilter("all");
+                      setOrderStatusFilter("active");
                     }}
                   >
-                    Clear Filter
+                    Show Active Orders
                   </button>
                 </div>
               ) : (
@@ -3244,9 +3263,19 @@ export default function SellerDashboard({
                             <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
                               <Check size={14} />
                               {isSelfDeliveryCarrier(order.fulfillment.tracking_carrier)
-                                ? "Hand-Delivered directly (Self Delivery). Customer review enabled."
-                                : `Delivered via ${order.fulfillment.tracking_carrier || DEFAULT_COURIER}${order.fulfillment.tracking_number ? ` (ID: ${order.fulfillment.tracking_number})` : ""}. Customer review enabled.`}
+                                ? "Hand-Delivered directly (Self Delivery). Completed & moved to archive."
+                                : `Delivered via ${order.fulfillment.tracking_carrier || DEFAULT_COURIER}${order.fulfillment.tracking_number ? ` (ID: ${order.fulfillment.tracking_number})` : ""}. Completed & moved to archive.`}
                             </span>
+                          </div>
+                        )}
+
+                        {/* 5. Cancelled / Refunded */}
+                        {(order.fulfillment.status === "cancelled" ||
+                          order.fulfillment.status === "refunded" ||
+                          order.status === "cancelled" ||
+                          order.status === "refunded") && (
+                          <div style={{ marginTop: "10px", padding: "8px 12px", background: "#f7ebe8", borderRadius: "4px", color: "#874337", fontSize: "12px", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px" }}>
+                            Order Cancelled / Closed — Moved to Completed archive so active dispatch stays clean.
                           </div>
                         )}
                       </article>

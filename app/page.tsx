@@ -10,9 +10,9 @@ import { getReviewsShowcaseConfig } from "@/lib/reviews-config-server";
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: "Flovexa — Luxury Eau de Parfums | Official Store",
+  title: "Flovexa Perfumes — Luxury Eau de Parfum | Scents That Stay",
   description:
-    "Official website of Flovexa. Discover luxury artisanal Eau de Parfums crafted in Surat, India with pure European extracts. Fast pan-India delivery.",
+    "Official website of Flovexa Perfumes. Shop long-lasting luxury Eau de Parfums crafted with pure European extracts. Express pan-India delivery & complimentary 10ml tester.",
   keywords: [
     "Flovexa",
     "Flovexa Perfumes",
@@ -20,27 +20,18 @@ export const metadata: Metadata = {
     "Flovexa India",
     "Buy Perfume Online India",
     "Luxury Perfumes India",
-    "Flovexa Fragrance",
     "Eau de Parfum India",
-    "Pure fragrance oils India",
+    "Long Lasting Perfumes",
     "flovexa.in",
   ],
   alternates: { canonical: canonicalUrl("/") },
   openGraph: {
-    title: "Flovexa — Luxury Artisanal Eau de Parfums",
+    title: "Flovexa Perfumes — Luxury Eau de Parfum | Scents That Stay",
     description:
-      "Official website of Flovexa. Discover luxury artisanal Eau de Parfums crafted in India with pure European extracts.",
+      "Official website of Flovexa Perfumes. Shop long-lasting luxury Eau de Parfums crafted with pure European extracts.",
     url: canonicalUrl("/"),
     type: "website",
-    siteName: "Flovexa",
-    images: [
-      {
-        url: canonicalUrl("/icon.png"),
-        width: 512,
-        height: 512,
-        alt: "Flovexa Luxury Perfumes",
-      },
-    ],
+    siteName: "Flovexa Perfumes",
   },
   robots: { index: true, follow: true },
 };
@@ -86,15 +77,22 @@ export default async function RootHomePage() {
             {
               "@type": "WebSite",
               "@id": `${canonicalUrl("/")}#website`,
-              name: "Flovexa",
-              alternateName: ["Flovexa Perfumes", "Flovexa Official Store", "Flovexa India", "flovexa.in"],
+              name: "Flovexa Perfumes",
+              alternateName: ["Flovexa", "Flovexa Official Store", "Flovexa India", "flovexa.in"],
               url: canonicalUrl("/"),
-              description: "Official luxury fragrance and customer shopping destination for Flovexa Perfumes.",
+              description: "Official luxury Eau de Parfum store — Scents That Stay.",
+            },
+            {
+              "@type": "WebPage",
+              "@id": `${canonicalUrl("/")}#webpage`,
+              url: canonicalUrl("/"),
+              name: "Flovexa Perfumes — Luxury Eau de Parfum | Scents That Stay",
+              primaryImageOfPage: canonicalUrl("/opengraph-image"),
             },
             {
               "@type": "Organization",
               "@id": `${canonicalUrl("/")}#organization`,
-              name: "Flovexa",
+              name: "Flovexa Perfumes",
               legalName: "Flovexa Perfumes",
               url: canonicalUrl("/"),
               logo: canonicalUrl("/icon.png"),

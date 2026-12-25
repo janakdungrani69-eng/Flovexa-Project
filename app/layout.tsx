@@ -3,6 +3,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { siteUrl } from "@/lib/seo";
 import JsonLd from "@/components/json-ld";
 import FloatingWhatsApp from "@/components/floating-whatsapp";
+import BagReminderPopup from "@/components/bag-reminder-popup";
 import "./globals.css";
 import "./checkout.css";
 import "./product-detail.css";
@@ -18,12 +19,12 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "Flovexa — Luxury Perfumes & Pure Fragrance Oils",
+    default: "Flovexa Perfumes — Luxury Eau de Parfum | Scents That Stay",
     template: "%s | Flovexa Perfumes",
   },
   description:
-    "Official website of Flovexa. Discover luxury artisanal Eau de Parfums and pure concentrated fragrance oils crafted in Surat, India with pure European extracts.",
-  applicationName: "Flovexa",
+    "Official website of Flovexa Perfumes. Shop long-lasting luxury Eau de Parfums crafted with pure European extracts. Express pan-India delivery & complimentary 10ml tester.",
+  applicationName: "Flovexa Perfumes",
   authors: [{ name: "Flovexa Perfumes", url: siteUrl }],
   creator: "Flovexa Perfumes",
   publisher: "Flovexa Perfumes",
@@ -48,28 +49,19 @@ export const metadata: Metadata = {
     ],
   },
   openGraph: {
-    title: "Flovexa — Luxury Perfumes & Pure Fragrance Oils",
+    title: "Flovexa Perfumes — Luxury Eau de Parfum | Scents That Stay",
     description:
-      "Official website of Flovexa. Discover luxury artisanal Eau de Parfums and pure concentrated fragrance oils crafted in India with pure European extracts.",
+      "Official store of Flovexa Perfumes. Discover long-lasting luxury Eau de Parfums crafted in India with pure European extracts.",
     type: "website",
     locale: "en_IN",
-    siteName: "Flovexa",
+    siteName: "Flovexa Perfumes",
     url: "/",
-    images: [
-      {
-        url: "/icon.png",
-        width: 512,
-        height: 512,
-        alt: "Flovexa Luxury Perfumes",
-      },
-    ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Flovexa — Luxury Perfumes & Pure Fragrance Oils",
+    title: "Flovexa Perfumes — Luxury Eau de Parfum | Scents That Stay",
     description:
-      "Discover luxury Eau de Parfums and pure concentrated fragrance oils for every mood and moment from Flovexa.",
-    images: ["/icon.png"],
+      "Discover long-lasting luxury Eau de Parfums crafted with pure European extracts. Scents That Stay.",
   },
   robots: {
     index: true,
@@ -101,15 +93,15 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               {
                 "@type": "WebSite",
                 "@id": `${siteUrl}/#website`,
-                name: "Flovexa",
-                alternateName: ["Flovexa Perfumes", "Flovexa Official", "Flovexa India", "flovexa.in"],
+                name: "Flovexa Perfumes",
+                alternateName: ["Flovexa", "Flovexa Official", "Flovexa India", "flovexa.in"],
                 url: `${siteUrl}/`,
                 inLanguage: "en-IN",
               },
               {
                 "@type": "Organization",
                 "@id": `${siteUrl}/#organization`,
-                name: "Flovexa",
+                name: "Flovexa Perfumes",
                 legalName: "Flovexa Perfumes",
                 url: `${siteUrl}/`,
                 logo: {
@@ -131,6 +123,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           }}
         />
         {children}
+        <BagReminderPopup />
         <FloatingWhatsApp />
         <SpeedInsights />
       </body>

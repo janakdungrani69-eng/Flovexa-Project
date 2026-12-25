@@ -20,6 +20,13 @@ import type { ReviewsShowcaseConfig } from "@/lib/reviews-config";
 import StoryExperienceCard from "@/components/story-experience-card";
 import StorefrontReviews from "@/components/storefront-reviews";
 import SiteFooter from "@/components/site-footer";
+import {
+  getRemainingBagTimeLabel,
+  markBagSessionActivity,
+  readValidBag,
+  writeValidBag,
+  type BagCartItem,
+} from "@/lib/bag-persistence";
 
 export type FeaturedStoreReview = {
   id?: string;
@@ -35,7 +42,7 @@ export type FeaturedStoreReview = {
   date?: string;
 };
 
-type CartItem = { productId: string; quantity: number };
+type CartItem = BagCartItem;
 const money = (paise: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(paise / 100);
 
 export function BottleArt({ product, hero = false }: { product: Product; hero?: boolean }) {
@@ -152,11 +159,18 @@ export default function Storefront({
   const [highlightedOfferBannerId, setHighlightedOfferBannerId] = useState<string | null>(null);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      try { setCart(JSON.parse(localStorage.getItem("flovexa-cart") ?? "[]")); } catch { setCart([]); }
+    const hydrateFromStorage = () => {
+      setCart(readValidBag().items);
       setCartLoaded(true);
-    }, 0);
-    return () => window.clearTimeout(timer);
+    };
+    const timer = window.setTimeout(hydrateFromStorage, 0);
+    window.addEventListener("storage", hydrateFromStorage);
+    window.addEventListener("flovexa-cart-updated", hydrateFromStorage);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("storage", hydrateFromStorage);
+      window.removeEventListener("flovexa-cart-updated", hydrateFromStorage);
+    };
   }, []);
   useEffect(() => {
     let active = true;
@@ -177,7 +191,7 @@ export default function Storefront({
     }).catch(() => undefined);
     return () => { active = false; };
   }, []);
-  useEffect(() => { if (cartLoaded) localStorage.setItem("flovexa-cart", JSON.stringify(cart)); }, [cart, cartLoaded]);
+  useEffect(() => { if (cartLoaded) writeValidBag(cart); }, [cart, cartLoaded]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 2300);
@@ -185,15 +199,46 @@ export default function Storefront({
   }, [notice]);
 
   function updateQuantity(productId: string, amount: number) {
+    if (amount > 0) markBagSessionActivity();
+    const matchedProduct = products.find((p) => p.id === productId);
+    const now = Date.now();
     setCart((current) => {
       const existing = current.find((item) => item.productId === productId);
-      if (!existing) return amount > 0 ? [...current, { productId, quantity: amount }] : current;
-      return current.map((item) => item.productId === productId ? { ...item, quantity: item.quantity + amount } : item).filter((item) => item.quantity > 0);
+      if (!existing) {
+        return amount > 0
+          ? [
+              ...current,
+              {
+                productId,
+                quantity: amount,
+                size: matchedProduct?.size,
+                name: matchedProduct?.name,
+                pricePaise: matchedProduct?.pricePaise,
+                imageUrl: matchedProduct?.imageUrl ?? null,
+                addedAt: now,
+              },
+            ]
+          : current;
+      }
+      return current
+        .map((item) =>
+          item.productId === productId
+            ? {
+                ...item,
+                quantity: item.quantity + amount,
+                name: item.name || matchedProduct?.name,
+                pricePaise: item.pricePaise || matchedProduct?.pricePaise,
+                imageUrl: item.imageUrl ?? matchedProduct?.imageUrl ?? null,
+                addedAt: item.addedAt ?? now,
+              }
+            : item
+        )
+        .filter((item) => item.quantity > 0);
     });
   }
   function addProduct(product: Product) {
     updateQuantity(product.id, 1);
-    setNotice(`${product.name} added to your bag`);
+    setNotice(`${product.name} added to your bag (reserved 7 days)`);
   }
 
   function handleBannerClick(banner: HeroBanner, e: React.MouseEvent) {
@@ -226,18 +271,30 @@ export default function Storefront({
       }
 
       const validIds = new Set(products.map((p) => p.id));
+      markBagSessionActivity();
+      const now = Date.now();
       setCart((current) => {
         const next = [...current];
         for (const [pid, reqQty] of targetCounts.entries()) {
           if (!validIds.has(pid)) continue;
+          const prod = products.find((p) => p.id === pid);
           const existingIdx = next.findIndex((item) => item.productId === pid);
           if (existingIdx >= 0) {
             next[existingIdx] = {
               ...next[existingIdx],
               quantity: Math.max(next[existingIdx].quantity, reqQty),
+              addedAt: next[existingIdx].addedAt ?? now,
             };
           } else {
-            next.push({ productId: pid, quantity: reqQty });
+            next.push({
+              productId: pid,
+              quantity: reqQty,
+              size: prod?.size,
+              name: prod?.name,
+              pricePaise: prod?.pricePaise,
+              imageUrl: prod?.imageUrl ?? null,
+              addedAt: now,
+            });
           }
         }
         return next;
@@ -287,7 +344,7 @@ export default function Storefront({
         {/* Right Group: Account + Signature Bag Pill */}
         <div className="header-right-group">
           <Link className="header-action-link account-link account-pill" href="/account" aria-label="Open your account">
-            <User size={13} strokeWidth={1.9} />
+            <User size={14} strokeWidth={1.9} />
             <span>My account</span>
           </Link>
 
@@ -298,15 +355,45 @@ export default function Storefront({
           </button>
         </div>
       </header>
+
+      {/* Mobile & Tablet Quick Navigation Strip (<= 960px) */}
+      <nav className="mobile-quick-nav" aria-label="Mobile quick navigation">
+        <a href="#collection">Collection</a>
+        <a href="#ritual">The Ritual</a>
+        <a href="#reviews">Reviews</a>
+        <Link href="/about">Our Story</Link>
+        <Link href="/orders">Track Order</Link>
+      </nav>
+
       {mobileMenuOpen && (
-        <nav className="mobile-nav" aria-label="Mobile navigation">
-          <a href="#collection" onClick={() => setMobileMenuOpen(false)}>The Collection</a>
-          <a href="#ritual" onClick={() => setMobileMenuOpen(false)}>The Ritual</a>
-          <a href="#reviews" onClick={() => setMobileMenuOpen(false)}>Reviews</a>
-          <Link href="/about" onClick={() => setMobileMenuOpen(false)}>Our Story</Link>
-          <Link href="/orders" onClick={() => setMobileMenuOpen(false)}>Track Order</Link>
-          <Link href="/account" onClick={() => setMobileMenuOpen(false)}>My Account</Link>
-        </nav>
+        <>
+          <div
+            className="mobile-nav-scrim"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <nav className="mobile-nav mobile-nav-atelier" aria-label="Mobile navigation">
+            <div className="mobile-nav-drawer-head">
+              <AtelierBrandLink href="/" />
+              <button
+                type="button"
+                className="mobile-nav-close-btn"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation menu"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="mobile-nav-drawer-links">
+              <a href="#collection" onClick={() => setMobileMenuOpen(false)}>The Collection</a>
+              <a href="#ritual" onClick={() => setMobileMenuOpen(false)}>The Ritual &amp; Play Lounge</a>
+              <a href="#reviews" onClick={() => setMobileMenuOpen(false)}>Customer Reviews</a>
+              <Link href="/about" onClick={() => setMobileMenuOpen(false)}>Our Story</Link>
+              <Link href="/orders" onClick={() => setMobileMenuOpen(false)}>Track Order</Link>
+              <Link href="/account" onClick={() => setMobileMenuOpen(false)}>My Account</Link>
+            </div>
+          </nav>
+        </>
       )}
 
       <section
@@ -616,96 +703,109 @@ export default function Storefront({
             <>
               <div className="product-grid">
                 {visibleProducts.map((product, index) => {
-            const isTopSeller = product.id === topSellingProduct?.id;
-            return (
-              <article className="product-card" key={product.id}>
-                <Link href={`/products/${product.slug}`} className="product-art-link" aria-label={`View ${product.name}`} prefetch={true}>
-                  <BottleArt product={product} />
-                  {isTopSeller && (
-                    <span className="product-top-seller-pill">
-                      ★ #1 Top Seller · {(product.salesCount || heroSalesCount).toLocaleString("en-IN")} sold
-                    </span>
-                  )}
-                  <span className="product-number">0{index + 1}</span>
-                  <span className="quick-view">DISCOVER THIS SCENT <ArrowRight size={14} /></span>
-                </Link>
-                {(() => {
-                  const hasMultiSizes = product.variants && product.variants.length > 1;
-                  const minPrice = hasMultiSizes ? Math.min(...product.variants!.map((v) => v.pricePaise)) : product.pricePaise;
+                  const isTopSeller = product.id === topSellingProduct?.id;
+                  const hasMultiSizes = Boolean(product.variants && product.variants.length > 1);
+                  const minPrice = hasMultiSizes
+                    ? Math.min(...product.variants!.map((v) => v.pricePaise))
+                    : product.pricePaise;
                   const activeProductOffer = activeBanners
                     .map((b) => normalizeBannerOffer(b.offer))
                     .find((off) => off.type !== "none" && doesProductMatchOfferScope(product, off));
+                  const displayName =
+                    product.name.replace(/(?:[\s–—\-|,-]+)?\s*\d+\s*(?:ml|g|oz)\b/gi, "").trim() ||
+                    product.name;
+                  const discountPct =
+                    !hasMultiSizes && product.compareAtPaise && product.compareAtPaise > product.pricePaise
+                      ? Math.round(((product.compareAtPaise - product.pricePaise) / product.compareAtPaise) * 100)
+                      : 0;
+
                   return (
-                    <div className="product-info">
-                      {activeProductOffer && (
-                        <div style={{ marginBottom: "5px" }}>
-                          <span
-                            style={{
-                              display: "inline-block",
-                              fontSize: "9.5px",
-                              fontWeight: 800,
-                              padding: "2px 8px",
-                              borderRadius: "9999px",
-                              background: "#edf7ed",
-                              color: "#1e5b27",
-                              border: "1px solid #c3e2c3",
-                              letterSpacing: "0.04em",
-                            }}
-                          >
-                            {activeProductOffer.type === "percent_off"
-                              ? `🏷️ ${activeProductOffer.discountValue}% OFF`
-                              : activeProductOffer.type === "flat_off"
-                              ? `💸 ₹${activeProductOffer.discountValue} OFF`
-                              : `🎁 Buy ${activeProductOffer.buyQty} Get ${activeProductOffer.freeQty} FREE`}
+                    <article className="product-card" key={product.id}>
+                      <Link
+                        href={`/products/${product.slug}`}
+                        className="product-art-link"
+                        aria-label={`View ${product.name}`}
+                        prefetch={true}
+                      >
+                        <BottleArt product={product} />
+                        {isTopSeller && (
+                          <span className="product-top-seller-pill">
+                            ★ #1 Top Seller · {(product.salesCount || heroSalesCount).toLocaleString("en-IN")} sold
                           </span>
-                        </div>
-                      )}
-                      <div className="product-overline">
-                        <span>{product.category}</span>
-                        <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                          {product.salesCount && (
-                            <span style={{ color: "#a07447", fontWeight: 700, fontSize: "9.5px", letterSpacing: "0.02em" }}>
-                              🔥 {product.salesCount}+ sold
-                            </span>
-                          )}
-                          <span>{hasMultiSizes ? `${product.variants!.length} Sizes (${product.variants!.map((v) => v.size).join(", ")})` : product.size}</span>
+                        )}
+                        {activeProductOffer && (
+                          <span className="product-offer-corner-badge">
+                            {activeProductOffer.type === "percent_off"
+                              ? `${activeProductOffer.discountValue}% OFF`
+                              : activeProductOffer.type === "flat_off"
+                              ? `₹${activeProductOffer.discountValue} OFF`
+                              : `Buy ${activeProductOffer.buyQty} Get ${activeProductOffer.freeQty}`}
+                          </span>
+                        )}
+                        <span className="product-number">0{index + 1}</span>
+                        <span className="quick-view">
+                          DISCOVER <ArrowRight size={13} />
                         </span>
+                      </Link>
+
+                      <div className="product-info">
+                        <div className="product-overline">
+                          <span className="product-meta-cat">
+                            {product.category} · {hasMultiSizes ? `${product.variants!.length} Sizes` : product.size}
+                          </span>
+                          {product.salesCount ? (
+                            <span className="product-meta-sold">🔥 {product.salesCount}+ sold</span>
+                          ) : null}
+                        </div>
+
+                        <Link href={`/products/${product.slug}`} className="product-name" prefetch={true}>
+                          {displayName}
+                        </Link>
+
+                        <div className="product-buy">
+                          <div className="product-prices">
+                            {hasMultiSizes ? (
+                              <div className="product-price-inline">
+                                <span className="product-price-from">From</span>
+                                <strong>{money(minPrice)}</strong>
+                              </div>
+                            ) : (
+                              <div className="product-price-inline">
+                                <strong>{money(product.pricePaise)}</strong>
+                                {product.compareAtPaise && product.compareAtPaise > product.pricePaise && (
+                                  <del>{money(product.compareAtPaise)}</del>
+                                )}
+                                {discountPct > 0 && <span className="product-save-chip">-{discountPct}%</span>}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="product-buy-actions">
+                            <WishlistButton
+                              key={`${product.id}-${savedProductIds.includes(product.id)}`}
+                              productId={product.id}
+                              initialSaved={savedProductIds.includes(product.id)}
+                              onSavedChange={(saved) =>
+                                setSavedProductIds((current) =>
+                                  saved ? [...new Set([...current, product.id])] : current.filter((id) => id !== product.id)
+                                )
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="product-add-pill"
+                              onClick={() => addProduct(product)}
+                              aria-label={`Add ${product.name} to bag`}
+                            >
+                              <Plus size={14} strokeWidth={2.3} />
+                              <span>Add</span>
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                  <Link href={`/products/${product.slug}`} className="product-name" prefetch={true}>{product.name.replace(/(?:[\s–—\-|,-]+)?\s*\d+\s*(?:ml|g|oz)\b/gi, "").trim() || product.name}</Link>
-                  <p className="product-notes">{product.notes.join(" · ")}</p>
-                  <div className="product-buy">
-                    <div className="product-prices">
-                      {hasMultiSizes ? (
-                        <>
-                          <span style={{ fontSize: "0.72rem", opacity: 0.7, textTransform: "uppercase", letterSpacing: "0.05em", marginRight: 4 }}>From</span>
-                          <strong>{money(minPrice)}</strong>
-                        </>
-                      ) : (
-                        <>
-                          {product.compareAtPaise && <del>{money(product.compareAtPaise)}</del>}
-                          <strong>{money(product.pricePaise)}</strong>
-                        </>
-                      )}
-                    </div>
-                    <div className="product-buy-actions">
-                      <WishlistButton
-                        key={`${product.id}-${savedProductIds.includes(product.id)}`}
-                        productId={product.id}
-                        initialSaved={savedProductIds.includes(product.id)}
-                        onSavedChange={(saved) => setSavedProductIds((current) => saved ? [...new Set([...current, product.id])] : current.filter((id) => id !== product.id))}
-                      />
-                      <button onClick={() => addProduct(product)} aria-label={`Add ${product.name} to bag`}>
-                        <Plus size={17} />
-                        <span>Add</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
-            </article>
-            );
-          })}
+                    </article>
+                  );
+                })}
           {filteredProducts.length === 0 && <div className="no-results"><h3>{products.length ? "No perfumes found" : "Our first collection is being prepared."}</h3><p>{products.length ? "Try a different note or browse the full collection." : "The Flovexa storefront is ready. Our perfumes will appear here once the catalogue is connected."}</p>{products.length > 0 && <button onClick={() => { setQuery(""); setCategory("All perfumes"); }}>Clear filters</button>}</div>}
               </div>
               {!isFiltering && filteredProducts.length > 4 && (
@@ -759,7 +859,11 @@ export default function Storefront({
               <strong style={{ color: "#1e5b27" }}>FREE</strong>
             </div>
           );
-        })}</div><div className="drawer-summary">{bannerOfferEval.nudges.length > 0 && (
+        })}</div><div className="drawer-summary">{nowMs > 0 && (
+          <div className="bag-expiry-strip">
+            <span>⏱ 7-Day Bag Reserve: {getRemainingBagTimeLabel(cart, nowMs)} (auto-clears after 7 days)</span>
+          </div>
+        )}{bannerOfferEval.nudges.length > 0 && (
           <div style={{ marginBottom: "10px", padding: "8px 10px", borderRadius: "8px", background: "#fff8eb", border: "1px solid #ecd5a7", color: "#734e1d", fontSize: "11.5px", fontWeight: 600 }}>
             {bannerOfferEval.nudges[0]}
           </div>

@@ -128,7 +128,11 @@ async function fetchStorefrontMetricsRaw(): Promise<{
   try {
     const supabase = createClient(url, serviceKey, { auth: { persistSession: false } });
     const [orderItemsRes, reviewsRes] = await Promise.all([
-      supabase.from("order_items").select("product_id, product_name, quantity").limit(2000),
+      supabase
+        .from("order_items")
+        .select("product_id, product_name, quantity, orders!inner(status)")
+        .eq("orders.status", "delivered")
+        .limit(2000),
       supabase
         .from("product_reviews")
         .select("id, customer_name, location, rating, title, comment, verified_purchase, featured, created_at, product_name, product_slug")

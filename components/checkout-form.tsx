@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Check, ExternalLink, LockKeyhole, Printer, Sparkles, Truck } from "lucide-react";
 import ShippingLabelModal, { type ShippingLabelOrder } from "@/components/shipping-label-modal";
+import { clearBagCompletely } from "@/lib/bag-persistence";
 
 type CartLine = { productId: string; quantity: number };
 type PaymentResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
@@ -139,11 +140,12 @@ export default function CheckoutForm({ items, enabled, initialCustomer, couponCo
             const result = await verification.json();
             if (!verification.ok) throw new Error(result.error ?? "Payment confirmation is pending.");
             try {
-              localStorage.removeItem("flovexa-cart");
+              clearBagCompletely();
               if (couponCode?.startsWith("PLAY50-")) {
                 localStorage.removeItem("flovexa-play-reward-code");
               }
               window.dispatchEvent(new Event("storage"));
+              window.dispatchEvent(new Event("flovexa-cart-updated"));
             } catch {
               // storage error ignored
             }
