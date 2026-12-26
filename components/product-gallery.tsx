@@ -62,11 +62,12 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
     [totalImages, maxStartIndex]
   );
 
-  // Keyboard navigation & scroll lock when lightbox is open
+  // Keyboard navigation, scroll lock & body class when lightbox is open
   useEffect(() => {
     if (!lightboxOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    document.body.classList.add("flovexa-lightbox-open");
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -82,6 +83,7 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
+      document.body.classList.remove("flovexa-lightbox-open");
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [lightboxOpen, activeIndex, totalImages, selectImage]);

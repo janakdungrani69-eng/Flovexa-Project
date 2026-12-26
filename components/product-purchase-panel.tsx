@@ -422,15 +422,8 @@ export default function ProductPurchasePanel({
         <span className="purchase-tax-note">Incl. of all taxes</span>
       </div>
 
-      {/* 6. Exclusive Complimentary 10ml Perfume Gift Offer */}
+      {/* 6. Exclusive Complimentary 10ml Perfume Gift Offer (Compact Single Strip) */}
       <div className="purchase-cross-sell">
-        <div className="purchase-gift-header">
-          <h4 className="purchase-cross-sell-title">Complimentary Discovery Vial</h4>
-          <span className="purchase-gift-badge">
-            <Gift size={11} /> ATELIER GIFT
-          </span>
-        </div>
-
         <label className={`purchase-cross-sell-card purchase-free-gift-card${addPodChecked ? " is-claimed" : ""}`}>
           <input
             type="checkbox"
@@ -462,16 +455,18 @@ export default function ProductPurchasePanel({
           </div>
 
           <div className="purchase-addon-info">
-            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginBottom: "2px" }}>
-              <h4>Flovexa 10ml Travel Flacon</h4>
+            <div className="purchase-addon-title-row">
+              <h4>Complimentary 10ml Discovery Vial</h4>
+              <span className="purchase-gift-badge">
+                <Gift size={10} /> GIFT
+              </span>
             </div>
-            <p>Complimentary 10ml artisanal tester included with your parcel.</p>
-            <div className="purchase-addon-price" style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <del style={{ color: "#8c8275", fontSize: "12px", fontWeight: 500 }}>₹120</del>
-              <strong style={{ color: "#1f6a39", fontSize: "12.5px", fontWeight: 700 }}>
-                {addPodChecked ? "✓ Included Free (₹0)" : "Select to include Free (₹0)"}
-              </strong>
-            </div>
+            <p>Flovexa 10ml Travel Flacon included with your parcel</p>
+          </div>
+
+          <div className="purchase-addon-price-col">
+            <del>₹120</del>
+            <strong>{addPodChecked ? "FREE" : "₹0"}</strong>
           </div>
         </label>
       </div>
