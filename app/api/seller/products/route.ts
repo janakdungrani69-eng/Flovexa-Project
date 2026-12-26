@@ -19,6 +19,7 @@ function revalidateProductCatalogueCache(slug?: string) {
   try {
     revalidateTag("products", "max");
     revalidatePath("/", "page");
+    revalidatePath("/collection", "page");
     revalidatePath("/store", "page");
     if (slug) revalidatePath(`/products/${slug}`, "page");
   } catch {}

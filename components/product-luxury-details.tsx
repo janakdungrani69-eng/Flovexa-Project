@@ -236,7 +236,6 @@ export default function ProductLuxuryDetails({ product, relatedProducts, verifie
                 </div>
                 <div className="related-info">
                   <h3>{item.name}</h3>
-                  <p className="related-notes">{item.notes.slice(0, 2).join(" · ")}</p>
                   <div className="related-bottom">
                     <strong>₹{(item.pricePaise / 100).toLocaleString("en-IN")}</strong>
                     <span className="explore-link">

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Menu, Minus, Plus, Search, ShoppingBag, Sparkles, User, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Menu, Minus, Plus, Search, ShoppingBag, Sparkles, User, X } from "lucide-react";
 import AtelierBrandLink from "@/components/atelier-brand-link";
 import type { Product } from "@/lib/products";
 import {
@@ -63,6 +63,7 @@ export function BottleArt({ product, hero = false }: { product: Product; hero?: 
 }
 
 export default function Storefront({
+  mode = "home",
   products,
   categories: storeCategories,
   settings,
@@ -71,6 +72,7 @@ export default function Storefront({
   heroBanners = [],
   initialNowMs = 0,
 }: {
+  mode?: "home" | "collection";
   products: Product[];
   categories: string[];
   settings: StorefrontSettings;
@@ -92,11 +94,17 @@ export default function Storefront({
       "perfume",
       "perfumes",
     ]);
-    const cleanStoreCategories = storeCategories.filter(
-      (c) => !redundantOrBlocked.has(c.trim().toLowerCase())
-    );
-    return Array.from(new Set(["All perfumes", ...cleanStoreCategories]));
-  }, [storeCategories]);
+    const uniqueMap = new Map<string, string>();
+    uniqueMap.set("all perfumes", "All perfumes");
+    for (const raw of [...storeCategories, ...products.map((p) => p.category)]) {
+      const clean = raw?.trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (redundantOrBlocked.has(key) || uniqueMap.has(key)) continue;
+      uniqueMap.set(key, clean);
+    }
+    return Array.from(uniqueMap.values());
+  }, [storeCategories, products]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [category, setCategory] = useState<string>("All perfumes");
   const [query, setQuery] = useState("");
@@ -105,20 +113,23 @@ export default function Storefront({
   const [cartLoaded, setCartLoaded] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [savedProductIds, setSavedProductIds] = useState<string[]>([]);
-  const [sortBy, setSortBy] = useState<"featured" | "price-asc" | "price-desc" | "name">("featured");
+  const [sortBy, setSortBy] = useState<"newest" | "featured" | "price-asc" | "price-desc" | "name">("newest");
   const [sortOpen, setSortOpen] = useState(false);
-  const [showAllPerfumes, setShowAllPerfumes] = useState(false);
   const [nowMs, setNowMs] = useState(initialNowMs);
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
   const bannerTouchStartX = useRef<number | null>(null);
 
   useEffect(() => {
+    const initTimer = initialNowMs ? null : window.setTimeout(() => setNowMs(Date.now()), 0);
     const syncTimer = window.setInterval(() => setNowMs(Date.now()), 30000);
-    return () => window.clearInterval(syncTimer);
-  }, []);
+    return () => {
+      if (initTimer) window.clearTimeout(initTimer);
+      window.clearInterval(syncTimer);
+    };
+  }, [initialNowMs]);
 
   const activeBanners = useMemo(
-    () => heroBanners.filter((banner) => isHeroBannerActiveNow(banner, nowMs || Date.now())),
+    () => heroBanners.filter((banner) => isHeroBannerActiveNow(banner, nowMs)),
     [heroBanners, nowMs]
   );
   const safeBannerIdx = activeBanners.length > 0 ? activeBannerIdx % activeBanners.length : 0;
@@ -145,14 +156,23 @@ export default function Storefront({
       if (sortBy === "price-asc") return a.pricePaise - b.pricePaise;
       if (sortBy === "price-desc") return b.pricePaise - a.pricePaise;
       if (sortBy === "name") return a.name.localeCompare(b.name);
-      return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
+      if (sortBy === "featured") {
+        const featDiff = (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
+        if (featDiff !== 0) return featDiff;
+      }
+      const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
+      const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
+      if (Number.isFinite(bTime) && Number.isFinite(aTime) && bTime !== aTime) {
+        return bTime - aTime;
+      }
+      return 0;
     });
   }, [products, category, query, sortBy]);
   const cartLines = useMemo(() => cart.map((item) => ({ ...item, product: products.find((product) => product.id === item.productId) })).filter((line): line is CartItem & { product: Product } => Boolean(line.product)), [cart, products]);
   const cartQuantity = cartLines.reduce((sum, line) => sum + line.quantity, 0);
   const cartTotal = cartLines.reduce((sum, line) => sum + line.product.pricePaise * line.quantity, 0);
   const bannerOfferEval = useMemo(
-    () => evaluateBannerOffers(cart, products, activeBanners, nowMs || Date.now()),
+    () => evaluateBannerOffers(cart, products, activeBanners, nowMs),
     [cart, products, activeBanners, nowMs]
   );
   const cartFinalTotal = Math.max(0, cartTotal - bannerOfferEval.discountPaise);
@@ -174,13 +194,15 @@ export default function Storefront({
   }, []);
   useEffect(() => {
     let active = true;
-    try {
-      const stored = localStorage.getItem("flovexa-wishlist");
-      if (stored) {
-        const list = JSON.parse(stored);
-        if (Array.isArray(list)) setSavedProductIds(list);
-      }
-    } catch {}
+    const hydrateWishlist = window.setTimeout(() => {
+      try {
+        const stored = localStorage.getItem("flovexa-wishlist");
+        if (stored) {
+          const list = JSON.parse(stored);
+          if (active && Array.isArray(list)) setSavedProductIds(list);
+        }
+      } catch {}
+    }, 0);
 
     fetch("/api/account/wishlist", { cache: "no-store" }).then(async (response) => {
       if (!response.ok) return;
@@ -189,7 +211,10 @@ export default function Storefront({
         setSavedProductIds((current) => Array.from(new Set([...current, ...result.productIds])));
       }
     }).catch(() => undefined);
-    return () => { active = false; };
+    return () => {
+      active = false;
+      window.clearTimeout(hydrateWishlist);
+    };
   }, []);
   useEffect(() => { if (cartLoaded) writeValidBag(cart); }, [cart, cartLoaded]);
   useEffect(() => {
@@ -272,7 +297,7 @@ export default function Storefront({
 
       const validIds = new Set(products.map((p) => p.id));
       markBagSessionActivity();
-      const now = Date.now();
+      const clickedAt = new Date().getTime();
       setCart((current) => {
         const next = [...current];
         for (const [pid, reqQty] of targetCounts.entries()) {
@@ -283,7 +308,7 @@ export default function Storefront({
             next[existingIdx] = {
               ...next[existingIdx],
               quantity: Math.max(next[existingIdx].quantity, reqQty),
-              addedAt: next[existingIdx].addedAt ?? now,
+              addedAt: next[existingIdx].addedAt ?? clickedAt,
             };
           } else {
             next.push({
@@ -293,7 +318,7 @@ export default function Storefront({
               name: prod?.name,
               pricePaise: prod?.pricePaise,
               imageUrl: prod?.imageUrl ?? null,
-              addedAt: now,
+              addedAt: clickedAt,
             });
           }
         }
@@ -334,9 +359,19 @@ export default function Storefront({
 
         {/* Center Group: Floating Frosted Navigation Capsule */}
         <nav className="main-nav main-nav-capsule" aria-label="Main navigation">
-          <a href="#collection">The Collection</a>
-          <a href="#ritual">The Ritual</a>
-          <a href="#reviews">Reviews</a>
+          <Link href="/collection" className={mode === "collection" ? "is-current" : undefined} prefetch={true}>
+            The Collection
+          </Link>
+          {mode === "collection" ? (
+            <Link href="/#ritual">The Ritual</Link>
+          ) : (
+            <a href="#ritual">The Ritual</a>
+          )}
+          {mode === "collection" ? (
+            <Link href="/#reviews">Reviews</Link>
+          ) : (
+            <a href="#reviews">Reviews</a>
+          )}
           <Link href="/about">Our Story</Link>
           <Link href="/orders">Track Order</Link>
         </nav>
@@ -358,9 +393,19 @@ export default function Storefront({
 
       {/* Mobile & Tablet Quick Navigation Strip (<= 960px) */}
       <nav className="mobile-quick-nav" aria-label="Mobile quick navigation">
-        <a href="#collection">Collection</a>
-        <a href="#ritual">The Ritual</a>
-        <a href="#reviews">Reviews</a>
+        <Link href="/collection" className={mode === "collection" ? "is-current" : undefined} prefetch={true}>
+          All Perfumes
+        </Link>
+        {mode === "collection" ? (
+          <Link href="/#ritual">The Ritual</Link>
+        ) : (
+          <a href="#ritual">The Ritual</a>
+        )}
+        {mode === "collection" ? (
+          <Link href="/#reviews">Reviews</Link>
+        ) : (
+          <a href="#reviews">Reviews</a>
+        )}
         <Link href="/about">Our Story</Link>
         <Link href="/orders">Track Order</Link>
       </nav>
@@ -385,9 +430,17 @@ export default function Storefront({
               </button>
             </div>
             <div className="mobile-nav-drawer-links">
-              <a href="#collection" onClick={() => setMobileMenuOpen(false)}>The Collection</a>
-              <a href="#ritual" onClick={() => setMobileMenuOpen(false)}>The Ritual &amp; Play Lounge</a>
-              <a href="#reviews" onClick={() => setMobileMenuOpen(false)}>Customer Reviews</a>
+              <Link href="/collection" onClick={() => setMobileMenuOpen(false)}>All Perfumes ({products.length})</Link>
+              {mode === "collection" ? (
+                <Link href="/#ritual" onClick={() => setMobileMenuOpen(false)}>The Ritual &amp; Play Lounge</Link>
+              ) : (
+                <a href="#ritual" onClick={() => setMobileMenuOpen(false)}>The Ritual &amp; Play Lounge</a>
+              )}
+              {mode === "collection" ? (
+                <Link href="/#reviews" onClick={() => setMobileMenuOpen(false)}>Customer Reviews</Link>
+              ) : (
+                <a href="#reviews" onClick={() => setMobileMenuOpen(false)}>Customer Reviews</a>
+              )}
               <Link href="/about" onClick={() => setMobileMenuOpen(false)}>Our Story</Link>
               <Link href="/orders" onClick={() => setMobileMenuOpen(false)}>Track Order</Link>
               <Link href="/account" onClick={() => setMobileMenuOpen(false)}>My Account</Link>
@@ -396,6 +449,7 @@ export default function Storefront({
         </>
       )}
 
+      {mode === "home" ? (
       <section
         className="hero-banner-section"
         id="top"
@@ -566,9 +620,50 @@ export default function Storefront({
           )}
         </div>
       </section>
+      ) : (
+        <section className="collection-page-hero" id="top">
+          <div className="collection-page-hero-top">
+            <Link href="/" className="collection-back-home">
+              <ArrowLeft size={14} />
+              <span>Back to Home</span>
+            </Link>
+            <span className="collection-count-pill">
+              Showing {filteredProducts.length} of {products.length} Perfumes
+            </span>
+          </div>
+          <div className="collection-page-hero-copy">
+            <span className="eyebrow">COMPLETE FRAGRANCE ARCHIVE</span>
+            <h1>
+              All Signature <em>Perfumes.</em>
+            </h1>
+            <p>
+              Browse our full artisanal collection — filter by mood, search your favorite notes, or discover every pure Eau de Parfum bottle.
+            </p>
+          </div>
+        </section>
+      )}
 
-      <section className="collection-section" id="collection">
-        <div className="section-heading"><div><span className="eyebrow">THE FLOVEXA COLLECTION</span><h2>Find your <em>signature perfume.</em></h2></div><p>Thoughtfully composed luxury Eau de Parfums &amp; Extrait sprays, crafted to linger in every memory.</p></div>
+      <section
+        className={mode === "collection" ? "collection-section collection-section--archive" : "collection-section"}
+        id="collection"
+      >
+        {mode === "home" && (
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">THE FLOVEXA COLLECTION</span>
+              <h2>Find your <em>signature perfume.</em></h2>
+            </div>
+            <div className="home-collection-header-right">
+              <p>Thoughtfully composed luxury Eau de Parfums &amp; Extrait sprays, crafted to linger in every memory.</p>
+              {products.length > 0 && (
+                <Link href="/collection" className="home-collection-top-link" prefetch={true}>
+                  <span>View All {products.length} Perfumes</span>
+                  <ArrowRight size={14} />
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
         {activeBanners.some((b) => normalizeBannerOffer(b.offer).type !== "none") && (
           <div
             style={{
@@ -601,6 +696,7 @@ export default function Storefront({
             <small style={{ fontWeight: 600, opacity: 0.85 }}>Bag &amp; Checkout mein khud apply hoga</small>
           </div>
         )}
+        {mode === "collection" && (
         <div className="collection-tools">
           <div className="category-tabs" role="tablist" aria-label="Filter fragrances">
             {categories.map((item) => (
@@ -646,6 +742,7 @@ export default function Storefront({
               type="button"
             >
               <span>
+                {sortBy === "newest" && "Newest first"}
                 {sortBy === "featured" && "Curated edit"}
                 {sortBy === "price-asc" && "Price: Low to High"}
                 {sortBy === "price-desc" && "Price: High to Low"}
@@ -658,6 +755,14 @@ export default function Storefront({
               <>
                 <div className="sort-backdrop" onClick={() => setSortOpen(false)} />
                 <div className="sort-menu" role="listbox">
+                  <button
+                    type="button"
+                    className={`sort-option${sortBy === "newest" ? " is-selected" : ""}`}
+                    onClick={() => { setSortBy("newest"); setSortOpen(false); }}
+                  >
+                    <span>Newest First (Latest Added)</span>
+                    {sortBy === "newest" && <Check size={13} />}
+                  </button>
                   <button
                     type="button"
                     className={`sort-option${sortBy === "featured" ? " is-selected" : ""}`}
@@ -695,10 +800,10 @@ export default function Storefront({
             )}
           </div>
         </div>
+        )}
         {(() => {
-          const isFiltering = Boolean(query.trim()) || category !== "All perfumes";
           const visibleProducts =
-            showAllPerfumes || isFiltering ? filteredProducts : filteredProducts.slice(0, 4);
+            mode === "collection" ? filteredProducts : products.slice(0, 4);
           return (
             <>
               <div className="product-grid">
@@ -742,7 +847,7 @@ export default function Storefront({
                               : `Buy ${activeProductOffer.buyQty} Get ${activeProductOffer.freeQty}`}
                           </span>
                         )}
-                        <span className="product-number">0{index + 1}</span>
+                        <span className="product-number">{String(index + 1).padStart(2, "0")}</span>
                         <span className="quick-view">
                           DISCOVER <ArrowRight size={13} />
                         </span>
@@ -806,19 +911,18 @@ export default function Storefront({
                     </article>
                   );
                 })}
-          {filteredProducts.length === 0 && <div className="no-results"><h3>{products.length ? "No perfumes found" : "Our first collection is being prepared."}</h3><p>{products.length ? "Try a different note or browse the full collection." : "The Flovexa storefront is ready. Our perfumes will appear here once the catalogue is connected."}</p>{products.length > 0 && <button onClick={() => { setQuery(""); setCategory("All perfumes"); }}>Clear filters</button>}</div>}
+          {visibleProducts.length === 0 && <div className="no-results"><h3>{products.length ? "No perfumes found" : "Our first collection is being prepared."}</h3><p>{products.length ? "Try a different note or browse the full collection." : "The Flovexa storefront is ready. Our perfumes will appear here once the catalogue is connected."}</p>{products.length > 0 && <button onClick={() => { setQuery(""); setCategory("All perfumes"); }}>Clear filters</button>}</div>}
               </div>
-              {!isFiltering && filteredProducts.length > 4 && (
+              {mode === "home" && products.length > 0 && (
                 <div className="collection-expand-wrap">
-                  <button
-                    type="button"
-                    className="collection-view-toggle"
-                    onClick={() => setShowAllPerfumes((v) => !v)}
+                  <Link
+                    href="/collection"
+                    className="collection-view-toggle collection-explore-cta"
+                    prefetch={true}
                   >
-                    {showAllPerfumes
-                      ? "Show Fewer Perfumes"
-                      : `Explore All ${filteredProducts.length} Perfumes`}
-                  </button>
+                    <span>Explore All {products.length} Perfumes</span>
+                    <ArrowRight size={14} />
+                  </Link>
                 </div>
               )}
             </>
@@ -826,19 +930,23 @@ export default function Storefront({
         })()}
       </section>
 
-      <section className="vault-studio-section" id="ritual">
-        <StoryExperienceCard
-          products={products}
-          onAddToBag={(product) => {
-            addProduct(product);
-            setCartOpen(true);
-          }}
-        />
-      </section>
+      {mode === "home" && (
+        <>
+          <section className="vault-studio-section" id="ritual">
+            <StoryExperienceCard
+              products={products}
+              onAddToBag={(product) => {
+                addProduct(product);
+                setCartOpen(true);
+              }}
+            />
+          </section>
 
-      <section className="home-reviews-section" id="reviews">
-        <StorefrontReviews reviews={featuredReviews} products={products} config={reviewsConfig} />
-      </section>
+          <section className="home-reviews-section" id="reviews">
+            <StorefrontReviews reviews={featuredReviews} products={products} config={reviewsConfig} />
+          </section>
+        </>
+      )}
 
       <SiteFooter />
 

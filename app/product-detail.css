@@ -101,17 +101,18 @@
   transform: scale(0.95);
 }
 
-/* Viewport showing exactly 3 thumbnail boxes */
+/* Viewport showing exactly 3 thumbnail boxes cleanly without clipping */
 .mini-gallery-viewport {
-  --thumb-w: 132px;
-  --thumb-gap: 12px;
-  width: calc(3 * var(--thumb-w) + 2 * var(--thumb-gap));
-  max-width: 100%;
+  --thumb-gap: 10px;
+  flex: 1;
+  min-width: 0;
+  max-width: 390px;
   overflow: hidden;
   border-radius: 14px;
   padding: 4px 0;
 }
 .mini-gallery-track {
+  width: 100%;
   display: flex;
   gap: var(--thumb-gap);
   transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -121,8 +122,9 @@
 /* Compact Luxury Thumbnail Cards */
 .mini-card {
   position: relative;
-  width: var(--thumb-w);
-  flex-shrink: 0;
+  flex: 0 0 calc((100% - 2 * var(--thumb-gap)) / 3);
+  width: calc((100% - 2 * var(--thumb-gap)) / 3);
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;

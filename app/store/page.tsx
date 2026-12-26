@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import JsonLd from "@/components/json-ld";
 import Storefront from "@/components/storefront";
-import { getProducts, getStorefrontMetrics } from "@/lib/catalog";
+import { attachSalesCounts, getProducts, getStorefrontMetrics } from "@/lib/catalog";
 import { canonicalUrl } from "@/lib/seo";
 import { getStorefrontContent } from "@/lib/storefront-content-server";
 import { getHeroBannerSnapshot } from "@/lib/hero-banners-server";
@@ -41,6 +41,7 @@ export default async function StorePage() {
     getHeroBannerSnapshot(),
     getReviewsShowcaseConfig(),
   ]);
+  const enrichedProducts = attachSalesCounts(products, metrics.salesByKey);
   const heroBanners = bannerSnapshot.banners;
   const initialNowMs = bannerSnapshot.nowMs;
   const featuredReviews = metrics.featuredReviews;
@@ -69,7 +70,7 @@ export default async function StorePage() {
         }}
       />
       <Storefront
-        products={products}
+        products={enrichedProducts}
         categories={content.categories}
         settings={content.settings}
         featuredReviews={featuredReviews}

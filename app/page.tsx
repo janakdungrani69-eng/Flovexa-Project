@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import JsonLd from "@/components/json-ld";
 import Storefront from "@/components/storefront";
-import { getProducts, getStorefrontMetrics } from "@/lib/catalog";
+import { attachSalesCounts, getProducts, getStorefrontMetrics } from "@/lib/catalog";
 import { canonicalUrl } from "@/lib/seo";
 import { getStorefrontContent } from "@/lib/storefront-content-server";
 import { getHeroBannerSnapshot } from "@/lib/hero-banners-server";
@@ -47,24 +47,8 @@ export default async function RootHomePage() {
   const heroBanners = bannerSnapshot.banners;
   const initialNowMs = bannerSnapshot.nowMs;
 
-  // Dynamic Sales Volume: Cached Supabase orders aggregated by product + baseline count
-  const baseSales: Record<string, number> = {
-    "flovexa-dhukan-eau-de-perfume-50ml": 384,
-    "flovexa-aqua-blue-premium-fragrance-oil": 242,
-    "flovexa-noir-royale-eau-de-parfum": 186,
-  };
-
   // Attach dynamic real-time salesCount to each product
-  const enrichedProducts = products.map((prod) => {
-    const base = baseSales[prod.slug] || 120;
-    const realByPid = metrics.salesByKey[prod.id] || 0;
-    const realByName = metrics.salesByKey[prod.name.trim().toLowerCase()] || 0;
-    const realSales = Math.max(realByPid, realByName);
-    return {
-      ...prod,
-      salesCount: base + realSales,
-    };
-  });
+  const enrichedProducts = attachSalesCounts(products, metrics.salesByKey);
 
   const featuredReviews = metrics.featuredReviews;
   const ratedReviews = featuredReviews.filter((r) => typeof r.rating === "number" && r.rating > 0);

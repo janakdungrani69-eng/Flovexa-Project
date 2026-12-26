@@ -8,6 +8,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   return [
     { url: canonicalUrl("/"), changeFrequency: "daily", priority: 1.0 },
+    { url: canonicalUrl("/collection"), changeFrequency: "daily", priority: 0.95 },
     { url: canonicalUrl("/store"), changeFrequency: "daily", priority: 0.9 },
     { url: canonicalUrl("/seller"), changeFrequency: "weekly", priority: 0.8 },
     ...publicProducts.map((product) => ({

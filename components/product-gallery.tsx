@@ -94,56 +94,19 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
     };
   }, [galleryImages, selectImage]);
 
-  // Click Right Icon on thumbnails (Next)
-  const handleNext = () => {
-    if (totalImages <= 1) return;
-    if (totalImages <= 3) {
-      setActiveIndex((prev) => (prev + 1) % totalImages);
-      return;
-    }
-    // More than 3 images: shift thumbnail window by 1 to reveal next image
-    if (startIndex < maxStartIndex) {
-      const nextStart = startIndex + 1;
-      setStartIndex(nextStart);
-      setActiveIndex(nextStart + 2); // activate newly revealed rightmost image
-    } else {
-      // Loop back to start
-      setStartIndex(0);
-      setActiveIndex(0);
-    }
-  };
-
-  // Click Left Icon on thumbnails (Prev)
-  const handlePrev = () => {
-    if (totalImages <= 1) return;
-    if (totalImages <= 3) {
-      setActiveIndex((prev) => (prev > 0 ? prev - 1 : totalImages - 1));
-      return;
-    }
-    // More than 3 images: shift thumbnail window back by 1 to reveal prev image
-    if (startIndex > 0) {
-      const prevStart = startIndex - 1;
-      setStartIndex(prevStart);
-      setActiveIndex(prevStart); // activate newly revealed leftmost image
-    } else {
-      // Loop to end
-      setStartIndex(maxStartIndex);
-      setActiveIndex(totalImages - 1);
-    }
-  };
-
-  // Main bottle image arrows step through images 1-by-1
+  // Any arrow (thumbnail or main view) advances strictly 1 photo at a time (line-by-line)
   const handleStepNext = () => {
     if (totalImages <= 1) return;
-    const nextIdx = (activeIndex + 1) % totalImages;
-    selectImage(nextIdx);
+    selectImage((activeIndex + 1) % totalImages);
   };
 
   const handleStepPrev = () => {
     if (totalImages <= 1) return;
-    const prevIdx = (activeIndex - 1 + totalImages) % totalImages;
-    selectImage(prevIdx);
+    selectImage((activeIndex - 1 + totalImages) % totalImages);
   };
+
+  const handleNext = handleStepNext;
+  const handlePrev = handleStepPrev;
 
   // Mobile Touch Swipe
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -241,7 +204,7 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
             <div
               className="mini-gallery-track"
               style={{
-                transform: `translateX(calc(-${startIndex} * (var(--thumb-w, 132px) + var(--thumb-gap, 12px))))`,
+                transform: `translateX(calc(-${startIndex} * ((100% + var(--thumb-gap, 10px)) / 3)))`,
               }}
             >
               {galleryImages.map((item, idx) => {

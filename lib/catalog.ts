@@ -30,9 +30,8 @@ async function fetchProductsFromDatabase(): Promise<Product[]> {
   const supabase = createClient(url, key, { auth: { persistSession: false } });
   const { data, error } = await supabase
     .from("products")
-    .select("id, slug, name, category, price_paise, compare_at_paise, size, concentration, notes, description, image_url, accent, stock, featured, active")
+    .select("id, slug, name, category, price_paise, compare_at_paise, size, concentration, notes, description, image_url, accent, stock, featured, active, created_at")
     .eq("active", true)
-    .order("featured", { ascending: false })
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -75,6 +74,7 @@ async function fetchProductsFromDatabase(): Promise<Product[]> {
       stock: product.stock,
       featured: product.featured,
       active: product.active,
+      createdAt: product.created_at ?? undefined,
       variants,
     };
   });
@@ -82,7 +82,7 @@ async function fetchProductsFromDatabase(): Promise<Product[]> {
 
 const getCachedProducts = unstable_cache(
   fetchProductsFromDatabase,
-  ["flovexa-products-cache-v2"],
+  ["flovexa-products-cache-v3"],
   { revalidate: 60, tags: ["products"] }
 );
 
@@ -222,3 +222,24 @@ export const getProductReviews = cache(
     return getCachedProductReviews(productId, productSlug, productName);
   }
 );
+
+const BASE_PRODUCT_SALES: Record<string, number> = {
+  "flovexa-dhukan-eau-de-perfume-50ml": 384,
+  "flovexa-aqua-blue-premium-fragrance-oil": 242,
+  "flovexa-noir-royale-eau-de-parfum": 186,
+};
+
+export function attachSalesCounts(
+  products: Product[],
+  salesByKey: Record<string, number>
+): Product[] {
+  return products.map((prod) => {
+    const base = BASE_PRODUCT_SALES[prod.slug] || 120;
+    const realByPid = salesByKey[prod.id] || 0;
+    const realByName = salesByKey[prod.name.trim().toLowerCase()] || 0;
+    return {
+      ...prod,
+      salesCount: base + Math.max(realByPid, realByName),
+    };
+  });
+}

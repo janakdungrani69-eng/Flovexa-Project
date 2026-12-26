@@ -2074,7 +2074,6 @@ export default function SellerDashboard({
                         const p = Number(previewVar?.price) || Number(fallbackPrice) || 499;
                         const mrp = Number(previewVar?.compareAtPrice) || (p > 0 ? Math.round(p * 2) : 999);
                         const discount = mrp > p && p > 0 ? Math.round(((mrp - p) / mrp) * 100) : 50;
-                        const notesList = form.notes.split(",").map((n) => n.trim()).filter(Boolean);
 
                         return (
                           <div className="seller-live-preview-card">
@@ -2173,15 +2172,6 @@ export default function SellerDashboard({
                                 )}
                                 {discount > 0 && <span className="seller-live-savings">Save {discount}%</span>}
                               </div>
-
-                              {/* Notes Tags */}
-                              {notesList.length > 0 && (
-                                <div className="seller-live-notes-chips">
-                                  {notesList.slice(0, 5).map((n, i) => (
-                                    <span key={i} className="seller-live-note-chip">✦ {n}</span>
-                                  ))}
-                                </div>
-                              )}
 
                               {/* Stock Status */}
                               <div className="seller-live-stock-status">
@@ -2575,11 +2565,6 @@ export default function SellerDashboard({
                                     </span>
                                   )}
                                 </span>
-                                {product.notes.length > 0 && (
-                                  <span className="seller-submeta-scent" title={product.notes.join(", ")}>
-                                    ✦ {product.notes.slice(0, 3).join(", ")}
-                                  </span>
-                                )}
                               </div>
                             </div>
                           </div>

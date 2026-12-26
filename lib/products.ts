@@ -28,6 +28,7 @@ export type Product = {
   active: boolean;
   stock?: number;
   salesCount?: number;
+  createdAt?: string;
   variants?: ProductVariant[];
 };
 

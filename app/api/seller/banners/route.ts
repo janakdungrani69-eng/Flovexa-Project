@@ -25,6 +25,7 @@ function revalidateBannerCaches(nextBanners?: HeroBanner[]) {
   invalidateHeroBannersCache(nextBanners);
   try {
     revalidatePath("/", "page");
+    revalidatePath("/collection", "page");
     revalidatePath("/store", "page");
   } catch {}
 }
