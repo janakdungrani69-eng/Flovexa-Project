@@ -2,12 +2,20 @@ import { NextResponse } from "next/server";
 import { syncPendingRazorpayOrders } from "@/lib/sync-orders";
 import { syncAllShippedOrders } from "@/lib/courier-tracking";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { getAdminUser } from "@/lib/supabase/admin-user";
+import { getActiveSeller } from "@/lib/supabase/seller-user";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
+    const admin = await getAdminUser();
+    const seller = admin ? null : await getActiveSeller();
+    if (!admin && !seller) {
+      return NextResponse.json({ ok: false, error: "Authentication required." }, { status: 401 });
+    }
+
     const supabase = createAdminSupabase();
 
     // 1. Permanently purge test order FLX-261024-277F15EE if present in DB
@@ -29,27 +37,32 @@ export async function GET() {
       }
     }
 
-    const [ordersResult, trackingResult, recentDb] = await Promise.all([
+    const [ordersResult, trackingResult] = await Promise.all([
       syncPendingRazorpayOrders(),
       syncAllShippedOrders(),
-      supabase
+    ]);
+
+    let recentDbOrders: unknown[] | undefined;
+    if (admin) {
+      const recentDb = await supabase
         .from("orders")
         .select("id, order_number, status, payment_status, total_paise, customer_name, email, created_at")
         .order("created_at", { ascending: false })
-        .limit(10),
-    ]);
+        .limit(10);
+      recentDbOrders = recentDb.data ?? undefined;
+    }
 
     return NextResponse.json({
       ok: true,
       purgedTestOrders: purgedCount,
       orders: ordersResult,
       delivery: trackingResult,
-      recentDbOrders: recentDb.data,
-      recentDbError: recentDb.error?.message,
+      ...(recentDbOrders !== undefined ? { recentDbOrders } : {}),
     });
-  } catch (err: any) {
+  } catch (err) {
+    console.error("Orders sync failed:", err instanceof Error ? err.message : "unknown");
     return NextResponse.json(
-      { ok: false, error: err?.message || String(err), stack: err?.stack },
+      { ok: false, error: "Could not sync orders right now." },
       { status: 500 }
     );
   }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from "lucide-react";
 import type { Product } from "@/lib/products";
 
 interface GalleryImage {
@@ -15,34 +15,34 @@ interface ProductGalleryProps {
 }
 
 export default function ProductGallery({ product }: ProductGalleryProps) {
-  const userImages =
-    product.images && product.images.length > 0
-      ? product.images
-      : product.imageUrl
-      ? [product.imageUrl]
-      : [];
-
-  const galleryImages: GalleryImage[] = useMemo(
-    () =>
-      userImages.length > 0
-        ? userImages.map((url, idx) => ({
-            url,
-            label: idx === 0 ? "Signature Bottle" : `View 0${idx + 1}`,
-          }))
-        : [
-            {
-              url: "/products/flovexa-luxury-box.jpg",
-              label: "Signature Packaging",
-            },
-          ],
-    [userImages]
-  );
+  const galleryImages: GalleryImage[] = useMemo(() => {
+    const userImages =
+      product.images && product.images.length > 0
+        ? product.images
+        : product.imageUrl
+        ? [product.imageUrl]
+        : [];
+    return userImages.length > 0
+      ? userImages.map((url, idx) => ({
+          url,
+          label: idx === 0 ? "Signature Bottle" : `View 0${idx + 1}`,
+        }))
+      : [
+          {
+            url: "/products/flovexa-luxury-box.jpg",
+            label: "Signature Packaging",
+          },
+        ];
+  }, [product.images, product.imageUrl]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [startIndex, setStartIndex] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxZoomed, setLightboxZoomed] = useState(false);
   const [variantSizeOverride, setVariantSizeOverride] = useState<string | null>(null);
   const selectedSize = variantSizeOverride ?? (product.variants?.[0]?.size || product.size || "50 ml");
   const touchStartXRef = useRef<number | null>(null);
+  const didSwipeRef = useRef(false);
 
   const totalImages = galleryImages.length;
   const maxStartIndex = Math.max(0, totalImages - 3);
@@ -50,6 +50,7 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
   const selectImage = useCallback(
     (index: number) => {
       setActiveIndex(index);
+      setLightboxZoomed(false);
       if (totalImages > 3) {
         setStartIndex((curStart) => {
           if (index < curStart) return index;
@@ -60,6 +61,30 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
     },
     [totalImages, maxStartIndex]
   );
+
+  // Keyboard navigation & scroll lock when lightbox is open
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setLightboxOpen(false);
+        setLightboxZoomed(false);
+      } else if (e.key === "ArrowRight" && totalImages > 1) {
+        selectImage((activeIndex + 1) % totalImages);
+      } else if (e.key === "ArrowLeft" && totalImages > 1) {
+        selectImage((activeIndex - 1 + totalImages) % totalImages);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [lightboxOpen, activeIndex, totalImages, selectImage]);
 
   // Sync activeIndex & selected size with custom events from purchase panel
   useEffect(() => {
@@ -111,17 +136,34 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
   // Mobile Touch Swipe
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartXRef.current = e.touches[0].clientX;
+    didSwipeRef.current = false;
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
     if (touchStartXRef.current === null) return;
     const diff = e.changedTouches[0].clientX - touchStartXRef.current;
     if (diff < -35) {
+      didSwipeRef.current = true;
       handleNext();
     } else if (diff > 35) {
+      didSwipeRef.current = true;
       handlePrev();
     }
     touchStartXRef.current = null;
+  };
+
+  const openLightbox = () => {
+    if (didSwipeRef.current) {
+      didSwipeRef.current = false;
+      return;
+    }
+    setLightboxZoomed(false);
+    setLightboxOpen(true);
+  };
+
+  const closeLightbox = () => {
+    setLightboxOpen(false);
+    setLightboxZoomed(false);
   };
 
   const activeImage = galleryImages[activeIndex] || galleryImages[0];
@@ -132,11 +174,21 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
 
   return (
     <div className="product-visual-panel">
-      {/* Main Large Image — Auto-adapts cleanly to any image aspect ratio with zero side bars */}
+      {/* Main Large Image — Click anywhere to enlarge in Fullscreen Lightbox */}
       <div
-        className="product-bottle-wrap"
+        className="product-bottle-wrap product-bottle-wrap--clickable"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
+        onClick={openLightbox}
+        role="button"
+        tabIndex={0}
+        aria-label={`Enlarge ${product.name} photo (${activeImage.label})`}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openLightbox();
+          }
+        }}
       >
         <Image
           src={activeImage.url}
@@ -147,6 +199,10 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
           unoptimized
           priority
         />
+        <span className="gallery-zoom-hint" aria-hidden="true">
+          <ZoomIn size={14} strokeWidth={2.2} />
+          <span>Zoom</span>
+        </span>
         <span className="gallery-view-badge">
           {badgeLabels[activeIndex] || activeImage.label}
           {totalImages > 1 && (
@@ -162,7 +218,10 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
             <button
               type="button"
               className="main-image-arrow main-image-arrow-prev"
-              onClick={handleStepPrev}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleStepPrev();
+              }}
               aria-label="Previous view"
             >
               <ChevronLeft size={18} strokeWidth={2.5} />
@@ -170,7 +229,10 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
             <button
               type="button"
               className="main-image-arrow main-image-arrow-next"
-              onClick={handleStepNext}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleStepNext();
+              }}
               aria-label="Next view"
             >
               <ChevronRight size={18} strokeWidth={2.5} />
@@ -260,6 +322,121 @@ export default function ProductGallery({ product }: ProductGalleryProps) {
               aria-label={`Go to photo ${idx + 1}`}
             />
           ))}
+        </div>
+      )}
+
+      {/* Fullscreen Image Lightbox Modal */}
+      {lightboxOpen && (
+        <div
+          className="gallery-lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${product.name} enlarged photo viewer`}
+          onClick={closeLightbox}
+        >
+          <div className="gallery-lightbox-topbar" onClick={(e) => e.stopPropagation()}>
+            <div className="gallery-lightbox-title">
+              <strong>{product.name}</strong>
+              <span>
+                {badgeLabels[activeIndex] || activeImage.label}
+                {totalImages > 1 ? ` · ${activeIndex + 1}/${totalImages}` : ""}
+              </span>
+            </div>
+            <div className="gallery-lightbox-actions">
+              <button
+                type="button"
+                className="gallery-lightbox-tool-btn"
+                onClick={() => setLightboxZoomed((z) => !z)}
+                aria-label={lightboxZoomed ? "Reset zoom" : "Zoom in"}
+                title={lightboxZoomed ? "Reset zoom" : "Zoom in"}
+              >
+                {lightboxZoomed ? <ZoomOut size={17} /> : <ZoomIn size={17} />}
+                <span>{lightboxZoomed ? "1x Fit" : "Zoom"}</span>
+              </button>
+              <button
+                type="button"
+                className="gallery-lightbox-close-btn"
+                onClick={closeLightbox}
+                aria-label="Close enlarged view"
+              >
+                <X size={20} />
+              </button>
+            </div>
+          </div>
+
+          <div
+            className={`gallery-lightbox-stage${lightboxZoomed ? " is-zoomed" : ""}`}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {totalImages > 1 && (
+              <button
+                type="button"
+                className="gallery-lightbox-nav prev"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleStepPrev();
+                }}
+                aria-label="Previous photo"
+              >
+                <ChevronLeft size={24} />
+              </button>
+            )}
+
+            <div
+              className={`gallery-lightbox-img-scroll${lightboxZoomed ? " is-zoomed" : ""}`}
+              onClick={() => setLightboxZoomed((z) => !z)}
+              title={lightboxZoomed ? "Click to fit screen" : "Click to zoom in closer"}
+            >
+              <Image
+                src={activeImage.url}
+                alt={`${product.name} - ${activeImage.label}`}
+                width={1600}
+                height={1600}
+                className={`gallery-lightbox-img${lightboxZoomed ? " is-zoomed" : ""}`}
+                unoptimized
+                priority
+              />
+            </div>
+
+            {totalImages > 1 && (
+              <button
+                type="button"
+                className="gallery-lightbox-nav next"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleStepNext();
+                }}
+                aria-label="Next photo"
+              >
+                <ChevronRight size={24} />
+              </button>
+            )}
+          </div>
+
+          {totalImages > 1 && (
+            <div className="gallery-lightbox-thumbs" onClick={(e) => e.stopPropagation()}>
+              {galleryImages.map((item, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  className={`gallery-lightbox-thumb${activeIndex === idx ? " active" : ""}`}
+                  onClick={() => selectImage(idx)}
+                  aria-label={`View ${item.label}`}
+                >
+                  <Image
+                    src={item.url}
+                    alt={`${product.name} ${item.label}`}
+                    width={120}
+                    height={120}
+                    className="gallery-lightbox-thumb-img"
+                    unoptimized
+                  />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

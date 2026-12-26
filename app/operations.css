@@ -1927,6 +1927,10 @@
   margin-bottom: 24px !important;
 }
 
+.seller-stats.seller-stats-3col {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
 .seller-stats > div {
   min-width: 0;
   padding: 16px 18px !important;
@@ -2017,13 +2021,15 @@
 }
 
 @media (max-width: 900px) {
-  .seller-stats {
+  .seller-stats,
+  .seller-stats.seller-stats-3col {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
 
 @media (max-width: 500px) {
-  .seller-stats {
+  .seller-stats,
+  .seller-stats.seller-stats-3col {
     grid-template-columns: 1fr !important;
   }
 }
@@ -10912,7 +10918,8 @@ html, body {
     white-space: nowrap;
   }
   .admin-kpi-grid,
-  .seller-stats {
+  .seller-stats,
+  .seller-stats.seller-stats-3col {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 10px !important;
   }
@@ -10937,7 +10944,8 @@ html, body {
 
 @media (max-width: 360px) {
   .admin-kpi-grid,
-  .seller-stats {
+  .seller-stats,
+  .seller-stats.seller-stats-3col {
     grid-template-columns: 1fr !important;
   }
 }

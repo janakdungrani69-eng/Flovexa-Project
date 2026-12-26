@@ -305,14 +305,6 @@ export default function SellerDashboard({
   // Metrics
   const activeProducts = useMemo(() => products.filter((p) => p.active).length, [products]);
   const lowStockProducts = useMemo(() => products.filter((p) => p.stock <= 5).length, [products]);
-  const totalStockUnits = useMemo(() => {
-    return products.reduce((acc, p) => {
-      if (p.variants && p.variants.length > 0) {
-        return acc + p.variants.reduce((vAcc, v) => vAcc + (Number(v.stock) || 0), 0);
-      }
-      return acc + (Number(p.stock) || 0);
-    }, 0);
-  }, [products]);
 
   // Order Metrics
   const isSellerCompleted = (o: SellerOrder) =>
@@ -2281,7 +2273,7 @@ export default function SellerDashboard({
 
                 {/* 1. PRODUCT METRIC STATS (Only on Catalogue Tab) */}
                 {tab === "products" && (
-                  <div className="seller-stats">
+                  <div className="seller-stats seller-stats-3col">
                     <div>
                       <span className="seller-stat-label">TOTAL PERFUMES</span>
                       <b>{products.length}</b>
@@ -2296,11 +2288,6 @@ export default function SellerDashboard({
                       <span className="seller-stat-label">LOW / OUT OF STOCK</span>
                       <b style={{ color: lowStockProducts > 0 ? "#b45309" : "inherit" }}>{lowStockProducts}</b>
                       <small>{lowStockProducts > 0 ? "Requires restock" : "All stock healthy"}</small>
-                    </div>
-                    <div>
-                      <span className="seller-stat-label">INVENTORY BOTTLES</span>
-                      <b>{totalStockUnits}</b>
-                      <small>Total units ready to sell</small>
                     </div>
                   </div>
                 )}

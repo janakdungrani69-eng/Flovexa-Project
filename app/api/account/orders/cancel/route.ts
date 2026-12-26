@@ -79,20 +79,6 @@ export async function POST(request: Request) {
       updated_at: nowIso,
     }).eq("order_id", orderId);
 
-    // Restore stock inventory for items
-    for (const item of order.order_items ?? []) {
-      if (item.product_id && item.quantity > 0) {
-        try {
-          const { data: prod } = await supabase.from("products").select("stock").eq("id", item.product_id).single();
-          if (prod && typeof prod.stock === "number") {
-            await supabase.from("products").update({ stock: prod.stock + item.quantity }).eq("id", item.product_id);
-          }
-        } catch {
-          // continue with other items
-        }
-      }
-    }
-
     return NextResponse.json({
       success: true,
       message: isPendingPayment

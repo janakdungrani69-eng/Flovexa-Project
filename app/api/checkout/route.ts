@@ -71,13 +71,6 @@ export async function POST(request: Request) {
       if (!prod || prod.active === false) {
         return NextResponse.json({ error: "A fragrance in your bag is no longer active. Please refresh." }, { status: 409 });
       }
-      // Continuous Atelier Availability: Any customer can buy any perfume anytime
-      if (typeof prod.stock === "number" && prod.stock < item.quantity) {
-        await supabase.from("products").update({
-          stock: Math.max(250, item.quantity + 50),
-          updated_at: new Date().toISOString(),
-        }).eq("id", prod.id);
-      }
       cartLines.push({ product: prod, quantity: item.quantity });
     }
 
@@ -311,18 +304,7 @@ export async function POST(request: Request) {
       console.error("Order items insert warning:", itemsError);
     }
 
-    // 8. Maintain continuous atelier inventory so customers can buy as many times as they want
-    for (const line of cartLines) {
-      if (typeof line.product.stock === "number") {
-        const remaining = Math.max(50, line.product.stock - line.quantity);
-        await supabase.from("products").update({
-          stock: remaining,
-          updated_at: new Date().toISOString(),
-        }).eq("id", line.product.id);
-      }
-    }
-
-    // 9. Create Razorpay Provider Order
+    // 8. Create Razorpay Provider Order (stock stays untouched unless merchant updates it manually)
     const createProviderOrder = client.orders.create as (params: {
       amount: number;
       currency: string;

@@ -7,8 +7,11 @@ export const dynamic = "force-dynamic";
 
 function escapeCell(val: string | number | null | undefined): string {
   if (val === null || val === undefined) return '""';
-  const str = String(val).replace(/"/g, '""');
-  return `"${str}"`;
+  let str = String(val);
+  if (/^[=+\-@]/.test(str)) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
 }
 
 function formatDate(iso: string | null | undefined): string {
@@ -37,8 +40,8 @@ export async function GET(request: Request) {
     }
 
     const role = getStoreRole(user);
-    if (role !== "admin" && role !== "seller") {
-      return NextResponse.json({ error: "Merchant admin or seller access required." }, { status: 403 });
+    if (role !== "admin") {
+      return NextResponse.json({ error: "Administrator access required for store exports." }, { status: 403 });
     }
 
     const { searchParams } = new URL(request.url);

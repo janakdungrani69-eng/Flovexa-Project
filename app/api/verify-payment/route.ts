@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { verifyRazorpaySignature } from "@/lib/razorpay";
+import { getAdminUser } from "@/lib/supabase/admin-user";
 
 export const runtime = "nodejs";
 
@@ -12,6 +13,10 @@ const verifyPaymentSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    if (!(await getAdminUser())) {
+      return NextResponse.json({ success: false, error: "Administrator access is required." }, { status: 401 });
+    }
+
     const raw = await request.json().catch(() => null);
     if (!raw) {
       return NextResponse.json(

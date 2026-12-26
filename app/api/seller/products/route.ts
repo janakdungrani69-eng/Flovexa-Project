@@ -273,18 +273,37 @@ export async function PATCH(request: Request) {
     // 1. Quick stock update
     const quickStock = quickStockSchema.safeParse(raw);
     if (quickStock.success) {
-      const baseUpdate = seller.supabase.from("products").update({
+      const fetchExisting = seller.supabase.from("products").select("description, name, size, price_paise, compare_at_paise, image_url").eq("id", quickStock.data.id);
+      const { data: existingProd } = await (isMaster ? fetchExisting : fetchExisting.eq("seller_id", seller.user.id)).maybeSingle();
+      let updatedDescription: string | undefined;
+      if (existingProd && typeof existingProd.description === "string") {
+        const { cleanDescription, variants } = extractProductVariants(existingProd.description, {
+          name: String(existingProd.name || ""),
+          size: String(existingProd.size || "50 ml"),
+          pricePaise: Number(existingProd.price_paise || 0),
+          compareAtPaise: existingProd.compare_at_paise ? Number(existingProd.compare_at_paise) : undefined,
+          stock: quickStock.data.stock,
+        });
+        if (variants.length === 1) {
+          variants[0] = { ...variants[0], stock: quickStock.data.stock };
+          updatedDescription = attachVariantsToDescription(cleanDescription, variants);
+        }
+      }
+
+      const stockPatch: Record<string, unknown> = {
         stock: quickStock.data.stock,
         updated_at: new Date().toISOString(),
-      }).eq("id", quickStock.data.id);
+      };
+      if (updatedDescription !== undefined) {
+        stockPatch.description = updatedDescription;
+      }
+
+      const baseUpdate = seller.supabase.from("products").update(stockPatch).eq("id", quickStock.data.id);
       let { data, error } = await (isMaster ? baseUpdate : baseUpdate.eq("seller_id", seller.user.id)).select("*").maybeSingle();
 
       if (error && (error.code === "PGRST205" || error.message?.includes("schema cache"))) {
         await new Promise((resolve) => setTimeout(resolve, 500));
-        const retryBase = seller.supabase.from("products").update({
-          stock: quickStock.data.stock,
-          updated_at: new Date().toISOString(),
-        }).eq("id", quickStock.data.id);
+        const retryBase = seller.supabase.from("products").update(stockPatch).eq("id", quickStock.data.id);
         const retry = await (isMaster ? retryBase : retryBase.eq("seller_id", seller.user.id)).select("*").maybeSingle();
         data = retry.data;
         error = retry.error;
